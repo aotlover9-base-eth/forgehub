@@ -1116,3 +1116,37 @@
   font-weight: var(--md-sys-typescale-title-large-weight);
   color: var(--fh-text);
 }
+
+/* ---- Snippet header helpers */
+.fh-avatar {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--fh-surface-raised);
+  border: 1px solid var(--fh-line);
+  color: var(--fh-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--md-sys-typescale-title-medium-size);
+  font-weight: var(--md-sys-typescale-title-medium-weight);
+}
+.fh-owner-link {
+  color: var(--fh-text-2);
+  text-decoration: none;
+}
+.fh-owner-link:hover,
+.fh-owner-link:focus-visible {
+  color: var(--fh-text);
+  text-decoration: underline;
+}
+.fh-snippet-runrow {
+  display: flex;
+  align-items: center;
+  gap: var(--fh-space-3);
+  flex-wrap: wrap;
+}
+.fh-snippet-runrow > :first-child {
+  flex: 1 1 320px;
+}

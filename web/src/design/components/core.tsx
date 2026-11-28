@@ -246,7 +246,7 @@ export function CommandBar({
         <span className="fh-cmdbar__prompt" aria-hidden="true">
           {prompt}{' '}
         </span>
-        {command}
+        <span>{command}</span>
       </code>
       <CopyIconButton text={command} label={copyLabel} onCopied={onCopied} />
     </div>

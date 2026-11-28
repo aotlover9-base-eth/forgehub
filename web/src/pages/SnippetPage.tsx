@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
+  Callout,
   Card,
   Checkbox,
   Chip,
   CodeBlock,
-  CopyIconButton,
+  CommandBar,
   DialogActions,
   EmptyState,
   ErrorState,
@@ -18,6 +19,7 @@ import {
   StatusChip,
   Tabs,
   TextField,
+  TrustBadge,
   useToast,
 } from '../design';
 import { DiffView } from '../design/components/DiffView';
@@ -108,70 +110,64 @@ export default function SnippetPage() {
     });
   };
 
+  const shortHash = (shown?.hash ?? s.hash ?? '').slice(0, 8);
+
   return (
     <div style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
       <div style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <span
-          aria-hidden="true"
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 'var(--md-sys-shape-corner-full)',
-            background: 'var(--md-sys-color-surface-container-highest)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 'var(--md-sys-typescale-title-large-size)',
-            fontWeight: 500,
-          }}
-        >
+        <span aria-hidden="true" className="fh-avatar">
           {owner.charAt(0).toUpperCase()}
         </span>
         <div style={{ flex: 1, minWidth: 240 }}>
-          <h1 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-headline-medium-size)', fontWeight: 500 }}>
-            <Link to={`/${owner}`} style={{ color: 'inherit' }}>
+          <h1 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-headline-medium-size)', fontWeight: 600 }}>
+            <Link to={`/${owner}`} className="fh-owner-link">
               {owner}
             </Link>
             {' / '}
             {name}
           </h1>
-          <p style={{ margin: 'var(--fh-space-1) 0', color: 'var(--md-sys-color-on-surface-variant)' }}>
+          <p style={{ margin: 'var(--fh-space-1) 0', color: 'var(--fh-text-2)' }}>
             {s.description || m.snippet.noDescription}
           </p>
-          <p style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'center', flexWrap: 'wrap', margin: 0 }}>
+          <div className="fh-row-meta" style={{ marginTop: 'var(--fh-space-2)' }}>
             <StatusChip visibility={s.visibility} />
-            <span>
+            {shortHash ? (
+              <TrustBadge tone="verified" label={`sha256:${shortHash}`} title={`sha256:${shown?.hash ?? s.hash}`} mono />
+            ) : null}
+            <span className="fh-mono" style={{ color: 'var(--fh-text-2)', display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
               <Icon name="star" filled={s.starred_by_me} /> {s.star_count}
             </span>
-            <span>
+            <span className="fh-mono" style={{ color: 'var(--fh-text-2)', display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
               <Icon name="call_split" /> {fmt(m.snippet.forksCount, { count: s.fork_count })}
             </span>
-            <span>
+            <span className="fh-mono" style={{ color: 'var(--fh-text-2)', display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
               <Icon name="download" /> {fmt(m.snippet.pullsCount, { count: s.pull_count })}
             </span>
-            <span title={new Date(s.updated_at).toLocaleString()}>{fmt(m.snippet.versionUpdated, { version: s.version, when: relativeTime(s.updated_at) })}</span>
-          </p>
+            <span className="fh-mono" style={{ color: 'var(--fh-text-3)' }} title={new Date(s.updated_at).toLocaleString()}>
+              {fmt(m.snippet.versionUpdated, { version: s.version, when: relativeTime(s.updated_at) })}
+            </span>
+          </div>
           {s.forked_from ? (
-            <p style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            <p style={{ color: 'var(--fh-text-2)', margin: 'var(--fh-space-2) 0 0' }}>
               {m.snippet.forkedFrom}{' '}
-              <Link to={`/${s.forked_from.owner}/${s.forked_from.name}`}>
+              <Link to={`/${s.forked_from.owner}/${s.forked_from.name}`} className="fh-owner-link">
                 {s.forked_from.owner}/{s.forked_from.name}
               </Link>{' '}
               v{s.forked_from.version}
             </p>
           ) : null}
           {s.tags.length > 0 ? (
-            <p style={{ display: 'flex', gap: 'var(--fh-space-1)', flexWrap: 'wrap' }}>
+            <div className="fh-row-meta" style={{ marginTop: 'var(--fh-space-2)' }}>
               {s.tags.map((tag) => (
                 <Chip key={tag} label={tag} />
               ))}
-            </p>
+            </div>
           ) : null}
         </div>
         <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
           {own ? (
             <>
-              <Button variant="tonal" icon="edit" onClick={() => navigate(`/${owner}/${name}/edit`)}>
+              <Button variant="outlined" icon="edit" onClick={() => navigate(`/${owner}/${name}/edit`)}>
                 {m.snippet.edit}
               </Button>
               <Menu
@@ -241,32 +237,42 @@ export default function SnippetPage() {
       </div>
 
       {!own && s.visibility === 'public' ? (
-        <Card variant="filled">
-          <p style={{ margin: 0, display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
-            <Icon name="shield" />
-            {m.snippet.reviewBefore} <code>fg</code> {m.snippet.reviewAfter}
-          </p>
-        </Card>
+        <Callout tone="info" title={m.snippet.runIt}>
+          {m.snippet.reviewBefore} <code>fg</code> {m.snippet.reviewAfter}
+        </Callout>
       ) : null}
 
-      <Card variant="outlined">
-        <h2 style={{ marginTop: 0 }}>{m.snippet.runIt}</h2>
-        <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
-          <code style={{ flex: 1, fontSize: 'var(--md-sys-typescale-body-large-size)' }}>{runCommand}</code>
-          <CopyIconButton text={runCommand} label={m.snippet.copyRun} onCopied={() => toast({ message: fmt(m.snippet.copiedCommand, { command: runCommand }) })} />
+      <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+        <div className="fh-snippet-runrow">
+          <CommandBar
+            command={runCommand}
+            copyLabel={m.snippet.copyRun}
+            onCopied={() => toast({ message: fmt(m.snippet.copiedCommand, { command: runCommand }) })}
+          />
         </div>
-        <p style={{ color: 'var(--md-sys-color-on-surface-variant)', marginBottom: 0 }}>
-          {m.snippet.newToFgBefore} <code>fg</code>{m.snippet.newToFgAfter}
-        </p>
-        {s.visibility === 'public' ? (
-          <p style={{ marginBottom: 0 }}>
-            <a href={`/s/${owner}/${name}`} target="_blank" rel="noreferrer">
-              {m.snippet.publicPage}
-            </a>{' '}
-            {m.snippet.publicPageNote}
-          </p>
-        ) : null}
-      </Card>
+        <div
+          style={{
+            display: 'flex',
+            gap: 'var(--fh-space-4)',
+            flexWrap: 'wrap',
+            color: 'var(--fh-text-3)',
+            fontSize: 'var(--md-sys-typescale-body-small-size)',
+          }}
+        >
+          <span>
+            {m.snippet.newToFgBefore} <code>fg</code>
+            {m.snippet.newToFgAfter}
+          </span>
+          {s.visibility === 'public' ? (
+            <span>
+              <a href={`/s/${owner}/${name}`} target="_blank" rel="noreferrer" style={{ color: 'var(--fh-sky)' }}>
+                {m.snippet.publicPage}
+              </a>{' '}
+              {m.snippet.publicPageNote}
+            </span>
+          ) : null}
+        </div>
+      </div>
 
       <Tabs
         ariaLabel={m.snippet.sectionsAria}
@@ -282,7 +288,7 @@ export default function SnippetPage() {
       {tab === 0 ? (
         <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
           {viewVersion !== null ? (
-            <p>
+            <p style={{ margin: 0 }}>
               {fmt(m.snippet.viewingVersion, { version: viewVersion })}{' '}
               <Button variant="text" onClick={() => setViewVersion(null)}>
                 {fmt(m.snippet.backToLatest, { version: s.version })}
@@ -290,22 +296,19 @@ export default function SnippetPage() {
             </p>
           ) : null}
           {shown?.summary && shown.summary.lint_warnings.length > 0 ? (
-            <Card variant="filled">
-              <p style={{ margin: 0, fontWeight: 500 }}>{m.snippet.warnings}</p>
-              <ul>
+            <Callout tone="warn" title={m.snippet.warnings}>
+              <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)' }}>
                 {shown.summary.lint_warnings.map((w, i) => (
-                  <li key={i}>
-                    {fmt(m.snippet.lintLine, { line: w.line, message: w.message })}
-                  </li>
+                  <li key={i}>{fmt(m.snippet.lintLine, { line: w.line, message: w.message })}</li>
                 ))}
               </ul>
-              {shown.summary.uses_sudo ? <p style={{ margin: 0 }}>{m.snippet.usesSudo}</p> : null}
-            </Card>
+              {shown.summary.uses_sudo ? <p style={{ margin: 'var(--fh-space-1) 0 0' }}>{m.snippet.usesSudo}</p> : null}
+            </Callout>
           ) : shown?.summary?.uses_sudo ? (
-            <p>
-              <Icon name="warning" /> {m.snippet.usesSudo}
-            </p>
-          ) : null}
+            <Callout tone="warn" title={m.snippet.usesSudo} />
+          ) : (
+            <Callout tone="verified" title={m.design.trustClean} />
+          )}
           <CodeBlock code={shown?.body ?? ''} lineNumbers label={fmt(m.snippet.codeLabel, { name, version: shown?.version ?? s.version })} />
         </div>
       ) : tab === 1 ? (
