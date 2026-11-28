@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, IconButton, PageHeader, TextField, useToast } from '../design';
+import { Button, Callout, Card, Icon, IconButton, PageHeader, TextField, useToast } from '../design';
 import { ApiError } from '../api/client';
 import { m } from '../i18n/messages';
 import { useSignup } from '../api/hooks';
@@ -59,7 +59,11 @@ export default function SignupPage() {
   };
 
   return (
-    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+    <div className="fh-auth-wrap">
+      <div className="fh-auth-brand">
+        <Icon name="terminal" />
+        <span>ForgeHub</span>
+      </div>
       <PageHeader title={m.auth.signupTitle} subtitle={m.auth.signupSubtitle} />
       <Card variant="outlined">
         <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
@@ -104,16 +108,14 @@ export default function SignupPage() {
             />
           </div>
           {formError ? (
-            <p role="alert" style={{ color: 'var(--md-sys-color-error)', margin: 0 }}>
-              {formError}
-            </p>
+            <Callout tone="danger" title={formError} />
           ) : null}
           <Button variant="filled" type="submit" disabled={signup.isPending || !valid}>
             {signup.isPending ? m.auth.signupPending : m.auth.signupSubmit}
           </Button>
         </form>
       </Card>
-      <p>
+      <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
         {m.auth.signupHaveAccount} <Link to="/login">{m.auth.signupLoginLink}</Link>
       </p>
     </div>

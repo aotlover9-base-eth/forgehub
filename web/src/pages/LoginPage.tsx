@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, IconButton, PageHeader, TextField, useToast } from '../design';
+import { Button, Callout, Card, Icon, IconButton, PageHeader, TextField, useToast } from '../design';
 import { ApiError } from '../api/client';
 import { m } from '../i18n/messages';
 import { useLogin } from '../api/hooks';
@@ -46,7 +46,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+    <div className="fh-auth-wrap">
+      <div className="fh-auth-brand">
+        <Icon name="terminal" />
+        <span>ForgeHub</span>
+      </div>
       <PageHeader title={m.auth.loginTitle} subtitle={m.auth.loginSubtitle} />
       <Card variant="outlined">
         <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
@@ -75,21 +79,21 @@ export default function LoginPage() {
             />
           </div>
           {formError ? (
-            <p role="alert" style={{ color: 'var(--md-sys-color-error)', margin: 0 }}>
-              {formError}
-            </p>
+            <Callout tone="danger" title={formError} />
           ) : null}
           <Button variant="filled" type="submit" disabled={login.isPending || !identifier || !password}>
             {login.isPending ? m.auth.loginPending : m.auth.loginSubmit}
           </Button>
         </form>
       </Card>
-      <p>
-        <Link to="/forgot-password">{m.auth.loginForgotLink}</Link>
-      </p>
-      <p>
-        {m.auth.loginNewTo} <Link to="/signup">{m.auth.loginCreateLink}</Link>
-      </p>
+      <div style={{ display: 'grid', gap: 'var(--fh-space-1)', color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+        <p style={{ margin: 0 }}>
+          <Link to="/forgot-password">{m.auth.loginForgotLink}</Link>
+        </p>
+        <p style={{ margin: 0 }}>
+          {m.auth.loginNewTo} <Link to="/signup">{m.auth.loginCreateLink}</Link>
+        </p>
+      </div>
     </div>
   );
 }

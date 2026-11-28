@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, ErrorState, Icon, PageHeader, Skeleton, TextField } from '../design';
+import { Button, Callout, Card, ErrorState, Icon, PageHeader, Skeleton, TextField } from '../design';
 import { ApiError } from '../api/client';
 import { useDeviceDecision, useDeviceLookup, useMe } from '../api/hooks';
 import { m } from '../i18n/messages';
@@ -48,23 +48,19 @@ export default function DevicePage() {
   };
 
   return (
-    <div style={{ maxWidth: 520, margin: '0 auto', display: 'grid', gap: 'var(--fh-space-4)' }}>
+    <div className="fh-auth-wrap" style={{ maxWidth: 480 }}>
+      <div className="fh-auth-brand">
+        <Icon name="devices" />
+        <span>ForgeHub</span>
+      </div>
       <PageHeader title={m.device.title} subtitle={m.device.subtitle} />
       {outcome === 'approved' ? (
-        <Card variant="filled">
-          <p style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', margin: 0 }}>
-            <Icon name="check" /> {m.device.approved}
-          </p>
-        </Card>
+        <Callout tone="verified" title={m.device.approved} />
       ) : outcome === 'denied' ? (
-        <Card variant="filled">
-          <p style={{ margin: 0 }}>
-            {m.device.denied}
-          </p>
-        </Card>
+        <Callout tone="info" title={m.device.denied} />
       ) : !submittedCode ? (
         <Card variant="outlined">
-          <p>{m.device.enterCode}</p>
+          <p style={{ marginTop: 0, color: 'var(--fh-text-2)' }}>{m.device.enterCode}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -98,32 +94,35 @@ export default function DevicePage() {
         />
       ) : (
         <Card variant="outlined">
-          <p style={{ marginTop: 0 }}>
-            <strong>{lookup.data.client_name}</strong> {m.device.askingAfter}
-          </p>
-          <p>
-            {m.device.accessBefore} <strong>{m.device.accessStrong}</strong> {m.device.accessMiddle} <code>fg push</code> {m.device.accessAnd} <code>fg pull</code>{m.device.accessAfter}
-          </p>
-          <p style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-            {m.device.codeWord} <code>{submittedCode}</code> · {m.device.expiresWord}{' '}
-            {new Date(lookup.data.expires_at).toLocaleTimeString()}
-          </p>
-          {decision.isError ? (
-            <p role="alert" style={{ color: 'var(--md-sys-color-error)' }}>
-              {decision.error instanceof ApiError ? decision.error.uiMessage : m.common.somethingWrongShort}
+          <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+            <p style={{ margin: 0 }}>
+              <strong>{lookup.data.client_name}</strong> {m.device.askingAfter}
             </p>
-          ) : null}
-          <p style={{ display: 'flex', gap: 'var(--fh-space-2)', margin: 0 }}>
-            <Button variant="filled" onClick={() => decide(true)} disabled={decision.isPending}>
-              {m.device.approve}
-            </Button>
-            <Button variant="outlined" onClick={() => decide(false)} disabled={decision.isPending}>
-              {m.device.deny}
-            </Button>
-          </p>
+            <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
+              {m.device.accessBefore} <strong>{m.device.accessStrong}</strong> {m.device.accessMiddle} <code className="fh-mono">fg push</code> {m.device.accessAnd} <code className="fh-mono">fg pull</code>{m.device.accessAfter}
+            </p>
+            <p style={{ margin: 0, color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+              {m.device.codeWord} <code className="fh-mono">{submittedCode}</code> · {m.device.expiresWord}{' '}
+              {new Date(lookup.data.expires_at).toLocaleTimeString()}
+            </p>
+            {decision.isError ? (
+              <Callout
+                tone="danger"
+                title={decision.error instanceof ApiError ? decision.error.uiMessage : m.common.somethingWrongShort}
+              />
+            ) : null}
+            <p style={{ display: 'flex', gap: 'var(--fh-space-2)', margin: 0 }}>
+              <Button variant="filled" onClick={() => decide(true)} disabled={decision.isPending}>
+                {m.device.approve}
+              </Button>
+              <Button variant="outlined" onClick={() => decide(false)} disabled={decision.isPending}>
+                {m.device.deny}
+              </Button>
+            </p>
+          </div>
         </Card>
       )}
-      <p style={{ color: 'var(--md-sys-color-on-surface-variant)', display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
+      <p style={{ color: 'var(--fh-text-3)', display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', margin: 0, fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
         <Icon name="shield" /> {m.device.onlyYours}
       </p>
     </div>

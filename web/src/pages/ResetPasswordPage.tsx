@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, IconButton, PageHeader, TextField, useToast } from '../design';
+import { Button, Callout, Card, Icon, IconButton, PageHeader, TextField, useToast } from '../design';
 import { ApiError } from '../api/client';
 import { m } from '../i18n/messages';
 import { usePasswordResetConfirm } from '../api/hooks';
@@ -25,10 +25,14 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div style={{ maxWidth: 440, margin: '0 auto' }}>
+      <div className="fh-auth-wrap">
+        <div className="fh-auth-brand">
+          <Icon name="terminal" />
+          <span>ForgeHub</span>
+        </div>
         <PageHeader title={m.auth.resetMissingTitle} />
         <Card variant="outlined">
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
             {m.auth.resetMissingBefore}{' '}
             <Link to="/forgot-password">{m.auth.resetMissingLink}</Link>.
           </p>
@@ -69,7 +73,11 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+    <div className="fh-auth-wrap">
+      <div className="fh-auth-brand">
+        <Icon name="terminal" />
+        <span>ForgeHub</span>
+      </div>
       <PageHeader
         title={m.auth.resetTitle}
         subtitle={m.auth.resetSubtitle}
@@ -103,9 +111,7 @@ export default function ResetPasswordPage() {
             required
           />
           {formError ? (
-            <p role="alert" style={{ color: 'var(--md-sys-color-error)', margin: 0 }}>
-              {formError}
-            </p>
+            <Callout tone="danger" title={formError} />
           ) : null}
           <Button
             variant="filled"
@@ -116,7 +122,7 @@ export default function ResetPasswordPage() {
           </Button>
         </form>
       </Card>
-      <p>
+      <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
         {m.auth.resetExpiredBefore} <Link to="/forgot-password">{m.auth.resetRequestNew}</Link>
       </p>
     </div>

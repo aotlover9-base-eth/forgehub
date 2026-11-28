@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, PageHeader, TextField } from '../design';
+import { Button, Callout, Card, Icon, PageHeader, TextField } from '../design';
 import { usePasswordResetRequest } from '../api/hooks';
 import { m } from '../i18n/messages';
 
@@ -31,21 +31,27 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+    <div className="fh-auth-wrap">
+      <div className="fh-auth-brand">
+        <Icon name="terminal" />
+        <span>ForgeHub</span>
+      </div>
       <PageHeader
         title={m.auth.forgotTitle}
         subtitle={m.auth.forgotSubtitle}
       />
       <Card variant="outlined">
         {sentTo ? (
-          <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
-            <p style={{ margin: 0 }}>
-              {m.auth.forgotSentBefore} <strong>{sentTo}</strong>{m.auth.forgotSentAfter}
-            </p>
-            <p style={{ margin: 0 }}>
-              {m.auth.forgotNoEmailBefore} <Link to="/login">{m.auth.forgotNoEmailLogin}</Link> {m.auth.forgotNoEmailAfter}
-            </p>
-          </div>
+          <Callout tone="info" title={m.auth.forgotTitle}>
+            <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+              <p style={{ margin: 0 }}>
+                {m.auth.forgotSentBefore} <strong>{sentTo}</strong>{m.auth.forgotSentAfter}
+              </p>
+              <p style={{ margin: 0 }}>
+                {m.auth.forgotNoEmailBefore} <Link to="/login">{m.auth.forgotNoEmailLogin}</Link> {m.auth.forgotNoEmailAfter}
+              </p>
+            </div>
+          </Callout>
         ) : (
           <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
             <TextField
@@ -62,7 +68,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </Card>
-      <p>
+      <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
         {m.auth.forgotRemembered} <Link to="/login">{m.auth.forgotLoginLink}</Link>
       </p>
     </div>
