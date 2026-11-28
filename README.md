@@ -1,6 +1,19 @@
-# ForgeHub
+<p align="center">
+  <img src="docs/hero.png" alt="ForgeHub: save a command once, run it anywhere" width="100%" />
+</p>
 
-ForgeHub is a tool for saving, checking, and running shell commands as named snippets. It has two parts:
+<p align="center">
+  <b>Save, check, and run shell commands as named snippets.</b><br />
+  A self-hosted web dashboard and the <code>fg</code> command-line tool, with the same safety checks in both.
+</p>
+
+<p align="center">
+  <a href="#part-1-gui-web-dashboard">GUI</a> &middot;
+  <a href="#part-2-cli-fg">CLI</a> &middot;
+  <a href="#documentation">Docs</a>
+</p>
+
+ForgeHub has two parts:
 
 1. **GUI:** a web dashboard, served by the self-hosted server, for managing and sharing snippets in a browser.
 2. **CLI:** the `fg` command-line tool for recording and running snippets in the terminal. It works on its own, without the server.
