@@ -3,8 +3,9 @@ import { fmt, m } from '../i18n/messages';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
+  Callout,
   Card,
-  CodeBlock,
+  CommandBar,
   ConfirmDialog,
   CopyIconButton,
   EmptyState,
@@ -54,6 +55,7 @@ export default function CollectionPage() {
   const deleteCollection = useDeleteCollection();
   const [addRef, setAddRef] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   if (collection.isPending) {
     return (
@@ -131,155 +133,197 @@ export default function CollectionPage() {
         actions={<StatusChip visibility={data.visibility} />}
       />
 
-      <Card>
-        <div style={{ display: 'grid', gap: 'var(--fh-space-2)', padding: 'var(--fh-space-4)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--fh-space-2)' }}>
-            <h2 style={{ margin: 0, flex: 1 }}>{m.collection.runFromTerminal}</h2>
-            <CopyIconButton
-              text={runCommand}
-              label={m.collection.copyRun}
-              onCopied={() => toast({ message: fmt(m.collection.copiedCommand, { command: runCommand }) })}
-            />
-          </div>
-          <CodeBlock code={runCommand} label={m.collection.runCodeLabel} />
-          <p style={{ margin: 0 }}>
-            {m.collection.trustNote}
-          </p>
-        </div>
-      </Card>
+      <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+        <CommandBar
+          command={runCommand}
+          copyLabel={m.collection.copyRun}
+          onCopied={() => toast({ message: fmt(m.collection.copiedCommand, { command: runCommand }) })}
+        />
+        <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+          {m.collection.trustNote}
+        </p>
+      </div>
 
-      {isOwner ? <ShareLinksCard owner={data.owner} name={data.name} /> : null}
-
-      {isOwner ? (
-        <Card>
-          <div
-            style={{
-              display: 'flex',
-              gap: 'var(--fh-space-3)',
-              alignItems: 'flex-end',
-              flexWrap: 'wrap',
-              padding: 'var(--fh-space-4)',
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <TextField
-                label={m.collection.addLabel}
-                value={addRef}
-                onChange={setAddRef}
-                supportingText={m.collection.addHint}
+      <div className="fh-collection-grid">
+        <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+          {data.items.length === 0 ? (
+            <Card variant="outlined">
+              <EmptyState
+                icon="playlist_add"
+                title={m.collection.emptyTitle}
+                message={
+                  hiddenCount > 0
+                    ? m.collection.emptyAllPrivate
+                    : isOwner
+                      ? m.collection.emptyOwner
+                      : m.collection.emptyOther
+                }
               />
+            </Card>
+          ) : (
+            <div className="fh-timeline">
+              {data.items.map((item, index) => {
+                const itemKey = `${item.owner}/${item.name}`;
+                const expanded = expandedKey === itemKey;
+                return (
+                  <div key={itemKey} className="fh-timeline__step">
+                    <span className="fh-timeline__node" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <div className="fh-timeline__row">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Link to={`/${item.owner}/${item.name}`} className="fh-mono">
+                          {item.owner}/{item.name}
+                        </Link>
+                        {item.description ? (
+                          <div style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)', marginTop: 'var(--fh-space-1)' }}>
+                            {item.description}
+                          </div>
+                        ) : null}
+                      </div>
+                      <span className="fh-mono" style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                        v{item.latest_version}
+                      </span>
+                      <StatusChip visibility={item.visibility} />
+                      <IconButton
+                        icon={expanded ? 'close' : 'expand_more'}
+                        label={`${expanded ? m.common.close : m.collection.runCodeLabel}: ${item.name}`}
+                        onClick={() => setExpandedKey(expanded ? null : itemKey)}
+                      />
+                      {isOwner ? (
+                        <>
+                          <IconButton
+                            icon="arrow_upward"
+                            label={fmt(m.collection.moveUp, { name: item.name })}
+                            onClick={() => move(index, -1)}
+                            disabled={index === 0 || reorder.isPending}
+                          />
+                          <IconButton
+                            icon="arrow_downward"
+                            label={fmt(m.collection.moveDown, { name: item.name })}
+                            onClick={() => move(index, 1)}
+                            disabled={index === data.items.length - 1 || reorder.isPending}
+                          />
+                          <IconButton
+                            icon="close"
+                            label={fmt(m.collection.removeLabel, { name: item.name })}
+                            onClick={() =>
+                              removeItem.mutate(
+                                {
+                                  owner: data.owner,
+                                  name: data.name,
+                                  snippetOwner: item.owner,
+                                  snippetName: item.name,
+                                },
+                                {
+                                  onSuccess: () => toast({ message: fmt(m.collection.removedToast, { name: item.name }) }),
+                                  onError: (error) => toast({ message: error.uiMessage }),
+                                },
+                              )
+                            }
+                          />
+                        </>
+                      ) : null}
+                    </div>
+                    {expanded ? (
+                      <div className="fh-timeline__preview">
+                        <CommandBar compact command={`fg ${item.owner}/${item.name}`} />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
-            <Button variant="tonal" icon="add" onClick={submitAdd} disabled={addItem.isPending}>
-              {m.collection.add}
-            </Button>
-            <span style={{ flexBasis: '100%', height: 0 }} />
-            <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-              <span>{m.collection.visibilityLabel}</span>
-              <md-chip-set aria-label={m.collection.visibilityAria}>
-                {VISIBILITIES.map((v) => (
-                  <FilterChip
-                    key={v}
-                    label={v}
-                    selected={data.visibility === v}
-                    onClick={() =>
-                      patch.mutate(
-                        { owner: data.owner, name: data.name, visibility: v },
-                        {
-                          onSuccess: () => toast({ message: fmt(m.collection.nowVisibility, { name: data.name, visibility: v }) }),
-                          onError: (error) => toast({ message: error.uiMessage }),
-                        },
-                      )
-                    }
-                  />
-                ))}
-              </md-chip-set>
-              <span style={{ flex: 1 }} />
-              <Button variant="text" icon="delete" onClick={() => setDeleteOpen(true)}>
-                {m.collection.deleteCollection}
-              </Button>
-            </div>
-          </div>
-        </Card>
-      ) : null}
+          )}
 
-      <Card>
-        {data.items.length === 0 ? (
-          <EmptyState
-            icon="playlist_add"
-            title={m.collection.emptyTitle}
-            message={
-              hiddenCount > 0
-                ? m.collection.emptyAllPrivate
-                : isOwner
-                  ? m.collection.emptyOwner
-                  : m.collection.emptyOther
-            }
-          />
-        ) : (
-          <md-list>
-            {data.items.map((item, index) => (
-              <div
-                key={`${item.owner}/${item.name}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--fh-space-3)',
-                  padding: 'var(--fh-space-2) var(--fh-space-4)',
-                }}
-              >
-                <span aria-hidden="true">{index + 1}.</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link to={`/${item.owner}/${item.name}`}>
-                    {item.owner}/{item.name}
-                  </Link>
-                  {item.description ? <div>{item.description}</div> : null}
+          {hiddenCount > 0 ? (
+            <Callout
+              tone="info"
+              title={fmt(m.collection.hiddenMore, {
+                count: hiddenCount,
+                verb: hiddenCount === 1 ? m.collection.hiddenIs : m.collection.hiddenAre,
+              })}
+            />
+          ) : null}
+        </div>
+
+        <aside className="fh-home-rail">
+          {isOwner ? (
+            <>
+              <Card variant="outlined">
+                <div style={{ display: 'grid', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-4)' }}>
+                  <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>
+                    {m.collection.add}
+                  </h2>
+                  <TextField
+                    label={m.collection.addLabel}
+                    value={addRef}
+                    onChange={setAddRef}
+                    supportingText={m.collection.addHint}
+                  />
+                  <div>
+                    <Button variant="tonal" icon="add" onClick={submitAdd} disabled={addItem.isPending}>
+                      {m.collection.add}
+                    </Button>
+                  </div>
+                  <div style={{ display: 'grid', gap: 'var(--fh-space-2)', paddingTop: 'var(--fh-space-2)', borderTop: '1px solid var(--fh-line)' }}>
+                    <span style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                      {m.collection.visibilityLabel}
+                    </span>
+                    <md-chip-set aria-label={m.collection.visibilityAria}>
+                      {VISIBILITIES.map((v) => (
+                        <FilterChip
+                          key={v}
+                          label={v}
+                          selected={data.visibility === v}
+                          onClick={() =>
+                            patch.mutate(
+                              { owner: data.owner, name: data.name, visibility: v },
+                              {
+                                onSuccess: () => toast({ message: fmt(m.collection.nowVisibility, { name: data.name, visibility: v }) }),
+                                onError: (error) => toast({ message: error.uiMessage }),
+                              },
+                            )
+                          }
+                        />
+                      ))}
+                    </md-chip-set>
+                  </div>
                 </div>
-                <span>v{item.latest_version}</span>
-                <StatusChip visibility={item.visibility} />
-                {isOwner ? (
-                  <>
-                    <IconButton
-                      icon="arrow_upward"
-                      label={fmt(m.collection.moveUp, { name: item.name })}
-                      onClick={() => move(index, -1)}
-                      disabled={index === 0 || reorder.isPending}
-                    />
-                    <IconButton
-                      icon="arrow_downward"
-                      label={fmt(m.collection.moveDown, { name: item.name })}
-                      onClick={() => move(index, 1)}
-                      disabled={index === data.items.length - 1 || reorder.isPending}
-                    />
-                    <IconButton
-                      icon="close"
-                      label={fmt(m.collection.removeLabel, { name: item.name })}
-                      onClick={() =>
-                        removeItem.mutate(
-                          {
-                            owner: data.owner,
-                            name: data.name,
-                            snippetOwner: item.owner,
-                            snippetName: item.name,
-                          },
-                          {
-                            onSuccess: () => toast({ message: fmt(m.collection.removedToast, { name: item.name }) }),
-                            onError: (error) => toast({ message: error.uiMessage }),
-                          },
-                        )
-                      }
-                    />
-                  </>
-                ) : null}
+              </Card>
+
+              <ShareLinksCard owner={data.owner} name={data.name} />
+
+              <Card variant="outlined" className="fh-card--danger">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--fh-space-2)', padding: 'var(--fh-space-4)' }}>
+                  <span style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                    {m.collection.deleteContent}
+                  </span>
+                  <Button variant="text" icon="delete" onClick={() => setDeleteOpen(true)}>
+                    {m.collection.deleteCollection}
+                  </Button>
+                </div>
+              </Card>
+            </>
+          ) : (
+            <Card variant="outlined">
+              <div style={{ display: 'grid', gap: 'var(--fh-space-2)', padding: 'var(--fh-space-4)' }}>
+                <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>
+                  {m.collection.runFromTerminal}
+                </h2>
+                <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                  {m.collection.trustNote}
+                </p>
+                <div style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                  <Link to={`/u/${data.owner}`} className="fh-owner-link">
+                    @{data.owner}
+                  </Link>
+                </div>
               </div>
-            ))}
-          </md-list>
-        )}
-        {hiddenCount > 0 ? (
-          <p style={{ padding: '0 var(--fh-space-4) var(--fh-space-3)', margin: 0 }}>
-            {fmt(m.collection.hiddenMore, { count: hiddenCount, verb: hiddenCount === 1 ? m.collection.hiddenIs : m.collection.hiddenAre })}
-          </p>
-        ) : null}
-      </Card>
+            </Card>
+          )}
+        </aside>
+      </div>
 
       <ConfirmDialog
         open={deleteOpen}
@@ -336,14 +380,14 @@ function ShareLinksCard({ owner, name }: { owner: string; name: string }) {
   };
 
   return (
-    <Card>
+    <Card variant="outlined">
       <div style={{ display: 'grid', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-4)' }}>
-        <h2 style={{ margin: 0 }}>{m.collection.shareTitle}</h2>
-        <p style={{ margin: 0 }}>
+        <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>{m.collection.shareTitle}</h2>
+        <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
           {m.collection.shareBody}
         </p>
         <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span>{m.collection.expiresAfter}</span>
+          <span style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>{m.collection.expiresAfter}</span>
           <md-chip-set aria-label={m.collection.expiryAria}>
             {EXPIRY_CHOICES.map((d) => (
               <FilterChip
@@ -359,8 +403,8 @@ function ShareLinksCard({ owner, name }: { owner: string; name: string }) {
           </Button>
         </div>
         {freshUrl ? (
-          <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
-            <code style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{freshUrl}</code>
+          <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', background: 'var(--fh-code)', border: '1px solid var(--fh-line)', borderRadius: 'var(--md-sys-shape-corner-small)', padding: 'var(--fh-space-2)' }}>
+            <code className="fh-mono" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{freshUrl}</code>
             <CopyIconButton
               text={freshUrl}
               label={m.collection.copyShareLink}
@@ -369,14 +413,15 @@ function ShareLinksCard({ owner, name }: { owner: string; name: string }) {
           </div>
         ) : null}
         {links.data && links.data.links.length > 0 ? (
-          <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+          <div className="fh-library-list">
             {links.data.links.map((link) => (
               <div
                 key={link.id}
-                style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}
+                className="fh-row-wrap"
+                style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap', padding: 'var(--fh-space-2) var(--fh-space-3)' }}
               >
-                <code>fgl_{link.prefix}...</code>
-                <span>
+                <code className="fh-mono">fgl_{link.prefix}...</code>
+                <span style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
                   {link.active
                     ? fmt(m.collection.linkActive, { date: link.expires_at.slice(0, 10) })
                     : link.revoked_at

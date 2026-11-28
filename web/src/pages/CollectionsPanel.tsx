@@ -47,27 +47,28 @@ export default function CollectionsPanel() {
   };
 
   return (
-    <Card>
+    <Card variant="outlined">
       <div style={{ display: 'grid', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-4)' }}>
-        <h2 style={{ margin: 0 }}>{m.collectionsPanel.title}</h2>
+        <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>{m.collectionsPanel.title}</h2>
         {collections.isPending ? (
-          <p style={{ margin: 0 }}>{m.collectionsPanel.loading}</p>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.collectionsPanel.loading}</p>
         ) : rows.length === 0 ? (
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
             {m.collectionsPanel.empty}
           </p>
         ) : (
-          <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+          <div className="fh-library-list">
             {rows.map((c) => (
               <div
                 key={c.name}
-                style={{ display: 'flex', alignItems: 'center', gap: 'var(--fh-space-3)' }}
+                className="fh-row-wrap"
+                style={{ display: 'flex', alignItems: 'center', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-2) var(--fh-space-3)' }}
               >
                 <Link to={`/collections/${username}/${c.name}`} style={{ flex: 1, minWidth: 0 }}>
                   {c.name}
                   {c.description ? ` - ${c.description}` : ''}
                 </Link>
-                <span>
+                <span className="fh-mono" style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
                   {fmt(c.item_count === 1 ? m.collectionsPanel.items : m.collectionsPanel.itemsPlural, { count: c.item_count })}
                 </span>
                 <StatusChip visibility={c.visibility} />
