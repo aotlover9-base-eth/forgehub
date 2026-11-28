@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Button,
+  Callout,
   Card,
   CodeBlock,
+  CommandBar,
   ConfirmDialog,
   DialogActions,
   EmptyState,
@@ -73,7 +75,7 @@ export default function SettingsPage() {
   const user = me.data;
   const activeId = TAB_IDS[tab];
   return (
-    <div style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
+    <div className="fh-settings-container" style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
       <PageHeader title={m.settings.title} subtitle={fmt(m.settings.signedInAs, { username: user.username })} />
       {widthClass === 'compact' ? (
         // Compact: every section stacked with its own head.
@@ -87,7 +89,7 @@ export default function SettingsPage() {
         </div>
       ) : widthClass === 'expanded' ? (
         // Expanded: vertical tab rail on the left.
-        <div style={{ display: 'flex', gap: 'var(--fh-space-5)', alignItems: 'flex-start' }}>
+        <div className="fh-settings-layout">
           <nav className="fh-settings-nav" aria-label={m.settings.sectionsAria}>
             {TAB_IDS.map((id, index) => (
               <button
@@ -121,10 +123,8 @@ export default function SettingsPage() {
 function AppearanceTab() {
   const [density, setDensity] = useDensity();
   return (
-    <Card>
-      {/* One theme only - the dark Observe theme - so there is
-          no theme picker here (restored 2026-11-23). List
-          density is the one display preference. */}
+    <Card variant="outlined">
+      {/* Single Obsidian Precision dark theme; list density is the one display preference. */}
       <div>
         <p style={{ fontWeight: 500, margin: '0 0 var(--fh-space-2)' }}>{m.settings.density}</p>
         <Switch
@@ -132,7 +132,7 @@ function AppearanceTab() {
           onChange={(compact) => setDensity(compact ? 'compact' : 'comfortable')}
           label={m.settings.densityLabel}
         />
-        <p style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: 'var(--fh-space-1) 0 0' }}>
+        <p style={{ color: 'var(--fh-text-2)', margin: 'var(--fh-space-1) 0 0', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
           {m.settings.densityHelp}
         </p>
       </div>
@@ -395,39 +395,40 @@ function TokensTab() {
       </p>
 
       {fresh ? (
-        <Card variant="filled">
-          <h2 style={{ marginTop: 0 }}>{m.settings.freshTitle}</h2>
-          <p>
-            {m.settings.freshBody}
-          </p>
-          <CodeBlock code={fresh.token} label={fresh.name} />
-          <p style={{ display: 'flex', gap: 'var(--fh-space-2)', margin: 0 }}>
-            <Button
-              variant="tonal"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(fresh.token);
-                  setCopied(true);
-                } catch {
-                  toast({ message: m.settings.copyFailedManual });
-                }
-              }}
-            >
-              {m.settings.copyToken}
-            </Button>
-            <Button
-              variant="filled"
-              disabled={!copied}
-              onClick={() => {
-                setFresh(null);
-                setCopied(false);
-              }}
-            >
-              {m.settings.copiedIt}
-            </Button>
-          </p>
-          {!copied ? <p style={{ margin: 0 }}>{m.settings.unlockNote}</p> : null}
-        </Card>
+        <Callout tone="warn" title={m.settings.freshTitle}>
+          <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+            <p style={{ margin: 0 }}>
+              {m.settings.freshBody}
+            </p>
+            <CodeBlock code={fresh.token} label={fresh.name} />
+            <p style={{ display: 'flex', gap: 'var(--fh-space-2)', margin: 0, flexWrap: 'wrap' }}>
+              <Button
+                variant="tonal"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(fresh.token);
+                    setCopied(true);
+                  } catch {
+                    toast({ message: m.settings.copyFailedManual });
+                  }
+                }}
+              >
+                {m.settings.copyToken}
+              </Button>
+              <Button
+                variant="filled"
+                disabled={!copied}
+                onClick={() => {
+                  setFresh(null);
+                  setCopied(false);
+                }}
+              >
+                {m.settings.copiedIt}
+              </Button>
+            </p>
+            {!copied ? <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.settings.unlockNote}</p> : null}
+          </div>
+        </Callout>
       ) : null}
 
       {tokens.isPending ? (
@@ -546,15 +547,20 @@ function CliTab() {
   return (
     <div style={{ display: 'grid', gap: 'var(--fh-space-4)', maxWidth: 640 }}>
       <Card variant="outlined">
-        <h2 style={{ marginTop: 0 }}>{m.settings.cliTitle}</h2>
-        <p>
-          {m.settings.cliBody}
-        </p>
-        <p>{m.settings.cliSignIn}</p>
-        <CodeBlock label={m.home.terminal} code={'fg login\nfg ubuntu-setup'} />
-        <p style={{ margin: 0 }}>
-          <code>fg login</code> {m.settings.cliGrantBefore} <code>/device</code>{m.settings.cliGrantAfter}
-        </p>
+        <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+          <h2 style={{ margin: 0 }}>{m.settings.cliTitle}</h2>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
+            {m.settings.cliBody}
+          </p>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.settings.cliSignIn}</p>
+          <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+            <CommandBar command="fg login" />
+            <CommandBar command="fg ubuntu-setup" />
+          </div>
+          <p style={{ margin: 0, color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+            <code>fg login</code> {m.settings.cliGrantBefore} <code>/device</code>{m.settings.cliGrantAfter}
+          </p>
+        </div>
       </Card>
     </div>
   );
@@ -572,14 +578,18 @@ function DangerTab() {
   const myName = me.data?.username ?? '';
   return (
     <div style={{ display: 'grid', gap: 'var(--fh-space-4)', maxWidth: 560 }}>
-      <Card variant="outlined">
-        <h2 style={{ marginTop: 0 }}>{m.settings.deleteTitle}</h2>
-        <p>
-          {m.settings.deleteBody}
-        </p>
-        <Button variant="outlined" onClick={() => setOpen(true)}>
-          {m.settings.deleteMyAccount}
-        </Button>
+      <Card variant="outlined" className="fh-card--danger">
+        <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+          <h2 style={{ margin: 0, color: 'var(--fh-red)' }}>{m.settings.deleteTitle}</h2>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
+            {m.settings.deleteBody}
+          </p>
+          <div>
+            <Button variant="outlined" onClick={() => setOpen(true)}>
+              {m.settings.deleteMyAccount}
+            </Button>
+          </div>
+        </div>
       </Card>
       <md-dialog open={open || undefined} onClose={() => setOpen(false)}>
         <div slot="headline">{m.settings.deleteHeadline}</div>

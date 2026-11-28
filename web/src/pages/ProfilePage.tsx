@@ -1,6 +1,6 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fmt, m } from '../i18n/messages';
-import { Card, EmptyState, Icon, ListItem, Skeleton, StatusChip } from '../design';
+import { Card, CommandBar, EmptyState, Skeleton, StatusChip } from '../design';
 import { useProfile, useProfileSnippets } from '../api/hooks';
 import { relativeTime } from '../validation';
 
@@ -36,56 +36,57 @@ export default function ProfilePage() {
   }
   const p = profile.data;
   return (
-    <div style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
-      <div style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'flex-start' }}>
-        <span
-          aria-hidden="true"
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 'var(--md-sys-shape-corner-full)',
-            background: 'var(--md-sys-color-primary-container)',
-            color: 'var(--md-sys-color-on-primary-container)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 'var(--md-sys-typescale-headline-small-size)',
-            fontWeight: 500,
-          }}
-        >
-          {p.username.charAt(0).toUpperCase()}
-        </span>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-headline-medium-size)', fontWeight: 500 }}>
-            {p.display_name || p.username}
-          </h1>
-          <p style={{ margin: 'var(--fh-space-1) 0', color: 'var(--md-sys-color-on-surface-variant)' }}>
-            @{p.username} · joined{' '}
-            {new Date(p.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })} ·{' '}
-            {p.public_snippet_count} public snippet{p.public_snippet_count === 1 ? '' : 's'}
-          </p>
-          {p.bio ? <p style={{ margin: 0 }}>{p.bio}</p> : null}
+    <div className="fh-settings-container" style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
+      <Card variant="outlined">
+        <div style={{ display: 'flex', gap: 'var(--fh-space-4)', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <span
+            className="fh-avatar fh-mono"
+            aria-hidden="true"
+          >
+            {p.username.charAt(0).toUpperCase()}
+          </span>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <h1 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-headline-medium-size)', fontWeight: 500 }}>
+              {p.display_name || p.username}
+            </h1>
+            <p style={{ margin: 'var(--fh-space-1) 0', color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+              @{p.username} · joined{' '}
+              {new Date(p.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })} ·{' '}
+              <span className="fh-mono">
+                {p.public_snippet_count} public snippet{p.public_snippet_count === 1 ? '' : 's'}
+              </span>
+            </p>
+            {p.bio ? <p style={{ margin: 'var(--fh-space-2) 0 0', color: 'var(--fh-text)' }}>{p.bio}</p> : null}
+          </div>
         </div>
-      </div>
+      </Card>
 
-      <h2 style={{ margin: 0 }}>{m.profile.publicSnippets}</h2>
+      <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>{m.profile.publicSnippets}</h2>
       {snippets.isPending ? (
         <Skeleton lines={3} />
       ) : snippets.data && snippets.data.snippets.length > 0 ? (
-        <Card variant="outlined">
-          <md-list>
-            {snippets.data.snippets.map((s) => (
-              <ListItem
-                key={s.name}
-                headline={s.name}
-                supportingText={fmt(m.home.recentLine, { description: s.description || m.home.noDescription, version: s.version, when: relativeTime(s.updated_at) })}
-                leading={<Icon name="terminal" />}
-                trailing={<StatusChip visibility={s.visibility} />}
-                onClick={() => navigate(`/${p.username}/${s.name}`)}
-              />
-            ))}
-          </md-list>
-        </Card>
+        <div className="fh-explore-grid fh-list-enter">
+          {snippets.data.snippets.map((s) => (
+            <Card key={s.name} variant="outlined">
+              <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+                <div className="fh-card-head">
+                  <Link to={`/${p.username}/${s.name}`} className="fh-mono" style={{ color: 'var(--fh-text)', fontWeight: 500, textDecoration: 'none' }}>
+                    {s.name}
+                  </Link>
+                  <StatusChip visibility={s.visibility} />
+                </div>
+                <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+                  {fmt(m.home.recentLine, {
+                    description: s.description || m.home.noDescription,
+                    version: s.version,
+                    when: relativeTime(s.updated_at),
+                  })}
+                </p>
+                <CommandBar compact command={`fg ${p.username}/${s.name}`} />
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : (
         <EmptyState icon="library_books" title={m.profile.emptyTitle} message={m.profile.emptyMessage} />
       )}

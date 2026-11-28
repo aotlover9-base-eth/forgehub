@@ -110,12 +110,12 @@ export default function ImportPanel() {
   };
 
   return (
-    <Card>
+    <Card variant="outlined">
       <div style={{ display: 'grid', gap: 'var(--fh-space-4)', padding: 'var(--fh-space-4)' }}>
-        <h2 style={{ margin: 0 }}>{m.importPanel.title}</h2>
+        <h2 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-medium-size)' }}>{m.importPanel.title}</h2>
 
         <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
-          <h3 style={{ margin: 0 }}>{m.importPanel.gistTitle}</h3>
+          <h3 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-small-size)' }}>{m.importPanel.gistTitle}</h3>
           <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 260 }}>
               <TextField
@@ -130,28 +130,28 @@ export default function ImportPanel() {
             </Button>
           </div>
           {gistImport.data ? (
-            <div>
+            <div style={{ display: 'grid', gap: 'var(--fh-space-1)' }}>
               {gistImport.data.created.map((c) => (
                 <p key={c.name} style={{ margin: 0 }}>
-                  {m.importPanel.gistImportedLine} <code>{c.name}</code> ({m.importPanel.gistFrom} {c.file})
+                  {m.importPanel.gistImportedLine} <code className="fh-mono">{c.name}</code> ({m.importPanel.gistFrom} {c.file})
                 </p>
               ))}
               {gistImport.data.skipped.map((s) => (
-                <p key={s.file} style={{ margin: 0 }}>
+                <p key={s.file} style={{ margin: 0, color: 'var(--fh-amber)' }}>
                   {fmt(m.importPanel.gistSkippedLine, { file: s.file, reason: s.reason })}
                 </p>
               ))}
               {gistImport.data.created.length === 0 && gistImport.data.skipped.length === 0 ? (
-                <p style={{ margin: 0 }}>{m.importPanel.gistEmpty}</p>
+                <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.importPanel.gistEmpty}</p>
               ) : null}
             </div>
           ) : null}
         </div>
 
-        <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
-          <h3 style={{ margin: 0 }}>{m.importPanel.historyTitle}</h3>
-          <p style={{ margin: 0 }}>
-            {m.importPanel.historyIntroBefore} <code>fg analyze</code> {m.importPanel.historyIntroAfter}
+        <div style={{ display: 'grid', gap: 'var(--fh-space-2)', paddingTop: 'var(--fh-space-3)', borderTop: '1px solid var(--fh-line)' }}>
+          <h3 style={{ margin: 0, fontSize: 'var(--md-sys-typescale-title-small-size)' }}>{m.importPanel.historyTitle}</h3>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
+            {m.importPanel.historyIntroBefore} <code className="fh-mono">fg analyze</code> {m.importPanel.historyIntroAfter}
           </p>
           <div>
             <input
@@ -173,15 +173,15 @@ export default function ImportPanel() {
               {m.importPanel.historyChoose}
             </Button>
           </div>
-          {analysisNote ? <p style={{ margin: 0 }}>{analysisNote}</p> : null}
+          {analysisNote ? <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{analysisNote}</p> : null}
           {candidates && candidates.length === 0 ? (
-            <p style={{ margin: 0 }}>{m.importPanel.historyNone}</p>
+            <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.importPanel.historyNone}</p>
           ) : null}
           {candidates && candidates.length > 0 ? (
             <>
               <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
                 {candidates.map((c, i) => (
-                  <div key={`${c.name}-${i}`} style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-start' }}>
+                  <div key={`${c.name}-${i}`} style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-start', padding: 'var(--fh-space-3)', background: 'var(--fh-code)', border: '1px solid var(--fh-line)', borderRadius: 'var(--md-sys-shape-corner-medium)' }}>
                     <Checkbox
                       ariaLabel={fmt(m.importPanel.historyPickAria, { name: c.name })}
                       checked={c.picked}
@@ -193,7 +193,7 @@ export default function ImportPanel() {
                       }
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-end' }}>
+                      <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                         <div style={{ minWidth: 180 }}>
                           <TextField
                             label={m.importPanel.historyNameLabel}
@@ -205,13 +205,13 @@ export default function ImportPanel() {
                             }
                           />
                         </div>
-                        <span>
+                        <span className="fh-mono" style={{ color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
                           {fmt(m.importPanel.historySeen, { count: c.count })}
                           {c.state === 'done' ? ` - ${m.importPanel.historyImportedState}` : ''}
                           {c.state === 'error' ? ` - ${fmt(m.importPanel.historyFailedState, { error: c.error ?? '' })}` : ''}
                         </span>
                       </div>
-                      <code style={{ display: 'block', whiteSpace: 'pre-wrap' }}>
+                      <code className="fh-mono" style={{ display: 'block', whiteSpace: 'pre-wrap', marginTop: 'var(--fh-space-2)', color: 'var(--fh-text-2)' }}>
                         {c.commands.join('\n')}
                       </code>
                     </div>

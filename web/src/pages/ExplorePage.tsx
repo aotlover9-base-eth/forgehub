@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Chip,
+  CommandBar,
   EmptyState,
   ErrorState,
   FilterChip,
@@ -56,31 +57,43 @@ export function highlighted(text: string, ranges: { start: number; end: number }
 }
 
 function SnippetCard({ snippet, nameNode, descNode }: { snippet: Snippet; nameNode?: ReactNode; descNode?: ReactNode }) {
+  const shownTags = snippet.tags.slice(0, 3);
+  const extraTags = snippet.tags.length - shownTags.length;
   return (
     <Card variant="outlined">
-      <p style={{ margin: 0, fontWeight: 500 }}>
-        <Link to={`/${snippet.owner}/${snippet.name}`} style={{ color: 'inherit' }}>
-          {nameNode ?? snippet.name}
-        </Link>{' '}
-        <span style={{ color: 'var(--md-sys-color-on-surface-variant)', fontWeight: 400 }}>
-          by {snippet.owner}
-        </span>
-      </p>
-      <p style={{ margin: 'var(--fh-space-1) 0', color: 'var(--md-sys-color-on-surface-variant)' }}>
-        {descNode ?? (snippet.description || 'No description.')}
-      </p>
-      <p style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'center', flexWrap: 'wrap', margin: 0 }}>
-        <span>
-          <Icon name="star" /> {snippet.star_count}
-        </span>
-        <span>
-          <Icon name="call_split" /> {snippet.fork_count}
-        </span>
-        <span title={new Date(snippet.updated_at).toLocaleString()}>{relativeTime(snippet.updated_at)}</span>
-        {snippet.tags.map((tag) => (
-          <Chip key={tag} label={tag} />
-        ))}
-      </p>
+      <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+        <div className="fh-card-head">
+          <div style={{ minWidth: 0 }}>
+            <Link to={`/${snippet.owner}/${snippet.name}`} className="fh-mono" style={{ color: 'var(--fh-text)', fontWeight: 500, textDecoration: 'none' }}>
+              {nameNode ?? snippet.name}
+            </Link>
+            <div style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+              by {snippet.owner}
+            </div>
+          </div>
+          <span className="fh-mono" style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }} title={new Date(snippet.updated_at).toLocaleString()}>
+            {relativeTime(snippet.updated_at)}
+          </span>
+        </div>
+        <p style={{ margin: 0, color: 'var(--fh-text-2)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+          {descNode ?? (snippet.description || m.home.noDescription)}
+        </p>
+        <CommandBar compact command={`fg ${snippet.owner}/${snippet.name}`} />
+        <div className="fh-row-meta" style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+          <span className="fh-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
+            <Icon name="star" /> {snippet.star_count}
+          </span>
+          <span className="fh-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
+            <Icon name="call_split" /> {snippet.fork_count}
+          </span>
+          {shownTags.map((tag) => (
+            <span key={tag} className="fh-tag-pill">
+              #{tag}
+            </span>
+          ))}
+          {extraTags > 0 ? <span className="fh-tag-pill">+{extraTags}</span> : null}
+        </div>
+      </div>
     </Card>
   );
 }
@@ -164,7 +177,7 @@ export default function ExplorePage() {
             <EmptyState icon="search" title={m.explore.noResultsTitle} message={m.explore.noResultsMessage} />
           ) : (
             <>
-              <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+              <div className="fh-explore-grid fh-list-enter">
                 {results.map(({ snippet, highlights }) => (
                   <SnippetCard
                     key={`${snippet.owner}/${snippet.name}`}
@@ -209,7 +222,7 @@ export default function ExplorePage() {
             <EmptyState icon="explore" title={m.explore.emptyTitle} message={m.explore.emptyMessage} />
           ) : (
             <>
-              <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+              <div className="fh-explore-grid fh-list-enter">
                 {feedItems.map((snippet) => (
                   <SnippetCard key={`${snippet.owner}/${snippet.name}`} snippet={snippet} />
                 ))}
