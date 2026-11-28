@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { fmt, m } from '../i18n/messages';
 import {
   Button,
+  Callout,
   Card,
   Chip,
   CodeBlock,
+  CommandBar,
   ConfirmDialog,
   EmptyState,
   ErrorState,
@@ -16,6 +18,7 @@ import {
   SearchBar,
   Skeleton,
   StatusChip,
+  TrustBadge,
   Checkbox,
   DiffView,
   Radio,
@@ -82,6 +85,29 @@ export default function DesignPage() {
         <StatusChip visibility="unlisted" />
         <StatusChip visibility="private" />
       </p>
+
+      <h2>{m.designPage.trustBadgesTitle}</h2>
+      <p style={{ display: 'flex', gap: 'var(--fh-space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+        <TrustBadge tone="verified" label="sha256:0420089e" title="sha256:0420089e" mono />
+        <TrustBadge tone="warn" label="3 warnings" />
+        <TrustBadge tone="danger" label="Secret blocked" />
+      </p>
+
+      <h2>{m.designPage.commandBarTitle}</h2>
+      <CommandBar command="fg ubuntu-setup" onCopied={() => toast({ message: m.designPage.toastSaved })} />
+
+      <h2>{m.designPage.calloutsTitle}</h2>
+      <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+        <Callout tone="verified" title={m.designPage.calloutSafeTitle}>
+          {m.designPage.calloutSafeBody}
+        </Callout>
+        <Callout tone="warn" title={m.designPage.calloutWarnTitle}>
+          {m.designPage.calloutWarnBody}
+        </Callout>
+        <Callout tone="danger" title={m.designPage.calloutDangerTitle}>
+          {m.designPage.calloutDangerBody}
+        </Callout>
+      </div>
 
       <h2>{m.designPage.inputs}</h2>
       <SearchBar value={query} onChange={setQuery} placeholder={m.designPage.searchPlaceholder} />

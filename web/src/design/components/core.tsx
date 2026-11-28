@@ -178,9 +178,8 @@ export function Chip({
 export type Visibility = 'public' | 'unlisted' | 'private';
 
 /**
- * The visibility status chip. Per the design spec this is the
- * ONE place tertiary is used (Public); Private uses the
- * secondary-container tonal pair, Unlisted stays neutral.
+ * The visibility status chip: Public uses sky tint/border,
+ * Private uses lock neutral, Unlisted stays neutral with link.
  */
 export function StatusChip({ visibility }: { visibility: Visibility }) {
   const label =
@@ -191,5 +190,65 @@ export function StatusChip({ visibility }: { visibility: Visibility }) {
       <Icon name={icon} className="fh-status-chip__icon" />
       {label}
     </span>
+  );
+}
+
+export type TrustTone = 'verified' | 'warn' | 'danger' | 'neutral';
+
+/**
+ * Safety & cryptographic trust badge: always pairs an icon with text
+ * so status never relies on colour alone.
+ */
+export function TrustBadge({
+  tone,
+  label,
+  title,
+  mono = false,
+}: {
+  tone: TrustTone;
+  label: string;
+  title?: string;
+  mono?: boolean;
+}) {
+  const icon =
+    tone === 'verified' ? 'verified' : tone === 'warn' ? 'warning' : tone === 'danger' ? 'error' : 'shield';
+  return (
+    <span
+      className={`fh-trust-badge fh-trust-badge--${tone}${mono ? ' fh-trust-badge--mono' : ''}`}
+      title={title}
+    >
+      <Icon name={icon} className="fh-trust-badge__icon" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+/**
+ * Command bar (`$ fg ...`): recessed mono container with a selectable
+ * command and inline copy button inside the bar.
+ */
+export function CommandBar({
+  command,
+  prompt = '$',
+  copyLabel = m.design.copyCommand,
+  onCopied,
+  compact = false,
+}: {
+  command: string;
+  prompt?: string;
+  copyLabel?: string;
+  onCopied?: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <div className={`fh-cmdbar${compact ? ' fh-cmdbar--compact' : ''}`}>
+      <code className="fh-cmdbar__code">
+        <span className="fh-cmdbar__prompt" aria-hidden="true">
+          {prompt}{' '}
+        </span>
+        {command}
+      </code>
+      <CopyIconButton text={command} label={copyLabel} onCopied={onCopied} />
+    </div>
   );
 }

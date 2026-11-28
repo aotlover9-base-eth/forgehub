@@ -174,3 +174,35 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
     </div>
   );
 }
+
+export type CalloutTone = 'verified' | 'warn' | 'danger' | 'info';
+
+/**
+ * Semantic callout with 3px leading accent bar, tint fill and icon.
+ * Uses role="alert" for errors only; otherwise region with label.
+ */
+export function Callout({
+  tone,
+  title,
+  children,
+}: {
+  tone: CalloutTone;
+  title: string;
+  children?: ReactNode;
+}) {
+  const icon =
+    tone === 'verified' ? 'verified' : tone === 'warn' ? 'warning' : tone === 'danger' ? 'error' : 'info';
+  return (
+    <div
+      className={`fh-callout fh-callout--${tone}`}
+      role={tone === 'danger' ? 'alert' : 'region'}
+      aria-label={tone === 'danger' ? undefined : title}
+    >
+      <div className="fh-callout__head">
+        <Icon name={icon} className="fh-callout__icon" />
+        <strong className="fh-callout__title">{title}</strong>
+      </div>
+      {children ? <div className="fh-callout__body">{children}</div> : null}
+    </div>
+  );
+}

@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
+import * as motion from 'motion/react-m';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createBrowserRouter,
@@ -14,7 +16,6 @@ import {
   ConfirmDialog,
   Fab,
   Icon,
-  IconButton,
   Menu,
   Skeleton,
   ToastProvider,
@@ -141,29 +142,27 @@ function Shell() {
   const showFab =
     Boolean(me.data) &&
     (location.pathname === '/dashboard' || location.pathname === `/${me.data?.username}`);
-  // Which nav item is "here": Profile on your own profile
-  // page, otherwise the matching section - and nothing on
-  // pages that belong to no section (another user's profile,
-  // a snippet, settings). Home is the in-app /home page; the
-  // public landing at '/' lives outside this shell entirely
-  // (the two were separated on 2026-11-20 at the user's
-  // direction - Home used to bounce people to the landing).
+  const footerItems: NavItem[] = me.data
+    ? [{ id: 'settings', label: m.nav.settings, icon: 'settings', href: '/settings' }]
+    : [];
+
+  // Which nav item is "here": Profile on your own profile,
+  // Settings when on /settings, otherwise the matching section.
   const active: string | null =
     me.data && location.pathname === `/${me.data.username}`
       ? 'profile'
-      : (NAV_ITEMS.find((item) => location.pathname.startsWith(item.href))?.id ?? null);
+      : location.pathname.startsWith('/settings')
+        ? 'settings'
+        : (NAV_ITEMS.find((item) => location.pathname.startsWith(item.href))?.id ?? null);
 
-  // Minimal keyboard shortcuts (discoverable via the help
-  // dialog, opened with ?): n = new snippet, / = focus the
-  // dashboard search. Ignored while typing in a field.
+  // Minimal keyboard shortcuts (? opens help, n creates, / searches, Cmd/Ctrl+K jumps to Explore).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Material fields keep their real <input> inside a
-      // shadow root, so a keydown reaching the window is
-      // retargeted to the host element and e.target alone
-      // looks like "not typing". Walk the composed path
-      // (which pierces shadow DOM) and also accept a
-      // text-field host itself as typing.
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navigate('/explore');
+        return;
+      }
       const typing = e.composedPath().some((node) => {
         if (!(node instanceof HTMLElement)) return false;
         return (
@@ -197,15 +196,22 @@ function Shell() {
     <AppShell
       title="ForgeHub"
       navItems={NAV_ITEMS}
+      footerItems={footerItems}
       activeId={active}
       onNavigate={(item) => navigate(item.href)}
+      onBrandClick={() => navigate(me.data ? '/home' : '/')}
       actions={
         <>
-          <IconButton
-            icon="search"
-            label={m.nav.searchPublicSnippets}
+          <button
+            type="button"
+            className="fh-topbar__search"
+            aria-label={m.nav.searchPublicSnippets}
             onClick={() => navigate('/explore')}
-          />
+          >
+            <Icon name="search" />
+            <span className="fh-topbar__search-label">{m.design.searchPlaceholderTop}</span>
+            <kbd className="fh-topbar__kbd">{m.design.searchShortcutHint}</kbd>
+          </button>
           {me.data ? (
             <Menu
               buttonLabel={fmt(m.nav.accountMenuFor, { username: me.data.username })}
@@ -247,11 +253,15 @@ function Shell() {
       <OfflineBanner />
       <ErrorBoundary>
         <Suspense fallback={<Skeleton lines={4} />}>
-          {/* Keyed by pathname so the page-transition
-              animation replays on every navigation. */}
-          <div key={location.pathname} className="fh-route">
+          <motion.div
+            key={location.pathname}
+            className="fh-route"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
             <Outlet />
-          </div>
+          </motion.div>
         </Suspense>
       </ErrorBoundary>
       <footer className="fh-footer">
@@ -360,10 +370,14 @@ const queryClient = new QueryClient({
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation} strict>
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </QueryClientProvider>
+      </LazyMotion>
+    </MotionConfig>
   );
 }

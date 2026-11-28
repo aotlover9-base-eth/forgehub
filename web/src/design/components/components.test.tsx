@@ -1,9 +1,11 @@
+import { domAnimation, LazyMotion } from 'motion/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
-import { Chip, CopyIconButton, StatusChip } from './core';
+import { AppShell } from './AppShell';
+import { Chip, CommandBar, CopyIconButton, StatusChip, TrustBadge } from './core';
 import { Checkbox, Radio, SelectField, Switch } from './inputs';
-import { CodeBlock, EmptyState, ErrorState } from './surfaces';
+import { Callout, CodeBlock, EmptyState, ErrorState } from './surfaces';
 
 describe('StatusChip', () => {
   it('uses the tertiary treatment ONLY for Public', () => {
@@ -132,5 +134,73 @@ describe('CopyIconButton', () => {
       const icon = container.querySelector('.material-symbols-outlined');
       expect(icon?.textContent).toBe('check');
     });
+  });
+});
+
+describe('CommandBar, TrustBadge, and Callout', () => {
+  it('CommandBar renders mono command and copy action inside the bar', async () => {
+    const onCopied = vi.fn();
+    Object.assign(navigator, { clipboard: { writeText: async () => {} } });
+    const { container } = render(<CommandBar command="fg ubuntu-setup" onCopied={onCopied} />);
+    expect(container.textContent).toContain('$ fg ubuntu-setup');
+    const button = container.querySelector('md-icon-button') as HTMLElement;
+    fireEvent.click(button);
+    await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+  });
+
+  it('TrustBadge pairs semantic icons with text labels', () => {
+    render(
+      <div>
+        <TrustBadge tone="verified" label="sha256:0420089e" mono />
+        <TrustBadge tone="warn" label="2 warnings" />
+        <TrustBadge tone="danger" label="Secret blocked" />
+      </div>,
+    );
+    expect(screen.getByText('sha256:0420089e').closest('.fh-trust-badge')?.className).toContain('--verified');
+    expect(screen.getByText('2 warnings').closest('.fh-trust-badge')?.className).toContain('--warn');
+    expect(screen.getByText('Secret blocked').closest('.fh-trust-badge')?.className).toContain('--danger');
+  });
+
+  it('Callout uses role="alert" only for danger and role="region" otherwise', () => {
+    render(
+      <div>
+        <Callout tone="verified" title="Checks passed">
+          All clean
+        </Callout>
+        <Callout tone="warn" title="Warnings">
+          Uses sudo
+        </Callout>
+        <Callout tone="danger" title="Blocked">
+          Secret detected
+        </Callout>
+      </div>,
+    );
+    expect(screen.getByRole('region', { name: 'Checks passed' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Warnings' })).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent('Blocked');
+  });
+
+  it('AppShell renders one nav element per width class and no observe classes', () => {
+    const { container } = render(
+      <LazyMotion features={domAnimation}>
+        <AppShell
+          title="ForgeHub"
+          navItems={[
+            { id: 'home', label: 'Home', icon: 'home', href: '/home' },
+            { id: 'library', label: 'Library', icon: 'library_books', href: '/dashboard' },
+          ]}
+          footerItems={[{ id: 'settings', label: 'Settings', icon: 'settings', href: '/settings' }]}
+          activeId="home"
+          onNavigate={() => {}}
+          fab={<button type="button">FAB</button>}
+        >
+          <div>Body</div>
+        </AppShell>
+      </LazyMotion>,
+    );
+    expect(container.querySelectorAll('nav')).toHaveLength(1);
+    expect(container.querySelector('.fh-app')).not.toBeNull();
+    expect(container.querySelector('.observe-app')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
   });
 });

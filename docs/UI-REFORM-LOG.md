@@ -43,7 +43,7 @@ Branch: `ui/obsidian-precision` (created from `main`)
 ## Phase Checklist
 - [x] **Phase 0:** Baseline checks, screenshot backup, Observe audit, contrast math
 - [x] **Phase 1:** `motion` dependency (`npm install motion`), Obsidian token generator (`generate-tokens.mjs`), `.fh-app` scope (`theme.css` replacing `observe.css`), remove app smoke/blur, `theme.test.ts` — **PASSED** (15 files, 84 tests, CSS `36.42 kB` / `6.05 kB` gz, JS `203.38 kB` gz)
-- [ ] **Phase 2:** `AppShell` (rail + `layoutId`, topbar search/⌘K, compact-only FAB), restyled primitives + `CommandBar` / `TrustBadge` / `Callout`, `MotionConfig`, `DesignPage`, `design.md`
+- [x] **Phase 2:** `AppShell` (`232px` rail + `layoutId="fh-nav-active"`, `56px` topbar search + `Ctrl+K`, compact-only FAB), restyled primitives + `CommandBar` / `TrustBadge` / `Callout`, `<MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict>`, jsdom shims, `DesignPage`, `design.md` — **PASSED** (15 files, 88 tests; `index` JS `234.83 kB` gz, CSS `40.70 kB` / `6.56 kB` gz; async-split / unused landing CSS trim planned in Phase 3/5)
 - [ ] **Phase 3:** Page-by-page layout reform (1..7) + unit test updates
 - [ ] **Phase 4:** Server SSR `PAGE_CSS` reform (`crates/forge-server/src/pages.rs`) + `forge-server` tests
 - [ ] **Phase 5:** Full E2E (`e2e-web.sh`), visual goldens (`visual-web.sh --update` + eye review + verify run), zero-CDN check, new screenshots & collages, doc sync

@@ -1,4 +1,5 @@
 import { m } from '../../i18n/messages';
+import * as motion from 'motion/react-m';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useWidthClass } from '../hooks';
 import { Icon } from './core';
@@ -11,16 +12,19 @@ export type NavItem = {
 };
 
 /**
- * The app shell: top app bar everywhere; navigation as a
- * bottom bar (compact), a rail (medium), or an extended rail
- * (expanded) - the Material 3 adaptive pattern. Exactly one
- * navigation element is rendered per width class.
+ * Obsidian Precision app shell:
+ * - Compact (<600): top bar + fixed bottom bar + optional compact FAB
+ * - Medium (<840): top bar + 72px icon rail
+ * - Expanded (>=840): 232px fixed left rail (brand top, Settings pinned bottom) + 56px top bar
+ * Exactly one navigation element renders per width class.
  */
 export function AppShell({
   title,
   navItems,
+  footerItems = [],
   activeId,
   onNavigate,
+  onBrandClick,
   actions,
   fab,
   scrollKey,
@@ -28,34 +32,41 @@ export function AppShell({
 }: {
   title: string;
   navItems: NavItem[];
+  footerItems?: NavItem[];
   activeId: string | null;
   onNavigate: (item: NavItem) => void;
+  onBrandClick?: () => void;
   actions?: ReactNode;
-  /** Floating action button, rendered above the content at
-   * the trailing-bottom corner (clears the navigation bar on
-   * compact). */
+  /** Floating action button: rendered on compact width only. */
   fab?: ReactNode;
-  /** When this changes, the content column scrolls back to
-   * the top (route changes pass the pathname). */
+  /** When this changes, the content column scrolls back to top. */
   scrollKey?: string;
   children: ReactNode;
 }) {
   const widthClass = useWidthClass();
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    // Optional call: some DOM implementations (jsdom in
-    // tests) have no Element.scrollTo.
     mainRef.current?.scrollTo?.({ top: 0 });
   }, [scrollKey]);
+
   const navButton = (item: NavItem, showLabelBeside = false) => {
     const active = item.id === activeId;
     return (
       <button
         key={item.id}
+        type="button"
         className={`fh-nav__item${active ? ' fh-nav__item--active' : ''}${showLabelBeside ? ' fh-nav__item--beside' : ''}`}
         aria-current={active ? 'page' : undefined}
         onClick={() => onNavigate(item)}
       >
+        {showLabelBeside && active ? (
+          <motion.span
+            layoutId="fh-nav-active"
+            className="fh-nav__active-bar"
+            transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+            aria-hidden="true"
+          />
+        ) : null}
         <span className="fh-nav__pill">
           <Icon name={item.icon} filled={active} />
         </span>
@@ -63,24 +74,48 @@ export function AppShell({
       </button>
     );
   };
+
+  const brandBlock = onBrandClick ? (
+    <button type="button" className="fh-rail__brand" onClick={onBrandClick}>
+      <Icon name="terminal" className="fh-rail__brand-icon" />
+      <span>{title}</span>
+    </button>
+  ) : (
+    <div className="fh-rail__brand">
+      <Icon name="terminal" className="fh-rail__brand-icon" />
+      <span>{title}</span>
+    </div>
+  );
+
   return (
     <div className={`fh-shell fh-shell--${widthClass} fh-app`}>
-      <header className={`fh-topbar${widthClass === 'expanded' ? ' fh-topbar--medium' : ''}`}>
-        <span className="fh-topbar__title">{title}</span>
+      <header className="fh-topbar">
+        {widthClass === 'expanded' ? (
+          <span className="fh-topbar__spacer" />
+        ) : (
+          <span className="fh-topbar__title">{title}</span>
+        )}
         <span className="fh-topbar__actions">{actions}</span>
       </header>
       {widthClass === 'expanded' ? (
         <nav className="fh-nav fh-nav--extended" aria-label={m.design.mainNav}>
-          {navItems.map((item) => navButton(item, true))}
+          {brandBlock}
+          <div className="fh-nav__group">{navItems.map((item) => navButton(item, true))}</div>
+          {footerItems.length > 0 ? (
+            <div className="fh-nav__footer">{footerItems.map((item) => navButton(item, true))}</div>
+          ) : null}
         </nav>
       ) : widthClass === 'medium' ? (
         <nav className="fh-nav fh-nav--rail" aria-label={m.design.mainNav}>
-          {navItems.map((item) => navButton(item))}
+          <div className="fh-nav__group">{navItems.map((item) => navButton(item))}</div>
+          {footerItems.length > 0 ? (
+            <div className="fh-nav__footer">{footerItems.map((item) => navButton(item))}</div>
+          ) : null}
         </nav>
       ) : null}
       <main className="fh-shell__main" ref={mainRef}>
         {children}
-        {fab}
+        {widthClass === 'compact' ? fab : null}
       </main>
       {widthClass === 'compact' ? (
         <nav className="fh-nav fh-nav--bar" aria-label={m.design.mainNav}>
