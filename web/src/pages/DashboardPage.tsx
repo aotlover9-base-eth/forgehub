@@ -5,7 +5,7 @@ import {
   Card,
   Checkbox,
   CodeBlock,
-  CopyIconButton,
+  CommandBar,
   ConfirmDialog,
   DialogActions,
   EmptyState,
@@ -20,6 +20,7 @@ import {
   Skeleton,
   StatusChip,
   TextField,
+  TrustBadge,
   useDensity,
   useToast,
   useWidthClass,
@@ -266,43 +267,42 @@ export default function DashboardPage() {
           }
         />
 
-        <div style={{ display: 'grid', gap: 'var(--fh-space-3)', marginBottom: 'var(--fh-space-4)' }}>
-          <SearchBar value={query} onChange={setQuery} placeholder={m.library.searchPlaceholder} ariaLabel={m.library.searchPlaceholder} />
-          <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-            <md-chip-set aria-label={m.library.filterAria}>
-              {FILTERS.map((f) => (
-                <FilterChip
-                  key={f.id}
-                  label={f.label}
-                  selected={filter === f.id}
-                  onClick={() => setFilter(f.id)}
-                />
-              ))}
-            </md-chip-set>
-            <span style={{ flex: 1 }} />
-            <Button
-              variant={bulkMode ? 'tonal' : 'text'}
-              icon="check"
-              onClick={() => {
-                setBulkMode(!bulkMode);
-                setSelected(new Set());
-              }}
-            >
-              {m.library.select}
-            </Button>
-            <Button
-              variant="text"
-              onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')}
-            >
-              {density === 'compact' ? m.library.densityCompact : m.library.densityComfortable}
-            </Button>
-            <Menu
-              buttonLabel={m.library.sortLabel}
-              buttonIcon="sort"
-              items={SORTS.map((s) => ({ id: s.id, label: s.label }))}
-              onSelect={(id) => setSort(id as SnippetSort)}
-            />
+        <div className="fh-library-toolbar">
+          <div className="fh-library-toolbar__search">
+            <SearchBar value={query} onChange={setQuery} placeholder={m.library.searchPlaceholder} ariaLabel={m.library.searchPlaceholder} />
           </div>
+          <md-chip-set aria-label={m.library.filterAria}>
+            {FILTERS.map((f) => (
+              <FilterChip
+                key={f.id}
+                label={f.label}
+                selected={filter === f.id}
+                onClick={() => setFilter(f.id)}
+              />
+            ))}
+          </md-chip-set>
+          <Button
+            variant={bulkMode ? 'tonal' : 'outlined'}
+            icon="check"
+            onClick={() => {
+              setBulkMode(!bulkMode);
+              setSelected(new Set());
+            }}
+          >
+            {m.library.select}
+          </Button>
+          <Button
+            variant="outlined"
+            onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')}
+          >
+            {density === 'compact' ? m.library.densityCompact : m.library.densityComfortable}
+          </Button>
+          <Menu
+            buttonLabel={m.library.sortLabel}
+            buttonIcon="sort"
+            items={SORTS.map((s) => ({ id: s.id, label: s.label }))}
+            onSelect={(id) => setSort(id as SnippetSort)}
+          />
         </div>
 
         {bulkMode ? (
@@ -371,12 +371,17 @@ export default function DashboardPage() {
               onAction={() => navigate('/new')}
             />
             <Card variant="filled">
-              <h2 style={{ marginTop: 0 }}>{m.library.runFromTerminalTitle}</h2>
-              <p>
+              <div className="fh-card-head">
+                <h2 className="fh-card-head__title">{m.library.runFromTerminalTitle}</h2>
+              </div>
+              <p style={{ marginTop: 0, color: 'var(--fh-text-2)' }}>
                 {m.library.runFromTerminalBodyBefore} <code>fg</code> {m.library.runFromTerminalBodyAfter}
               </p>
-              <CodeBlock label={m.home.terminal} code={'fg login\nfg ubuntu-setup'} />
-              <p style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              <div style={{ display: 'grid', gap: 'var(--fh-space-2)' }}>
+                <CommandBar command="fg login" onCopied={() => toast({ message: fmt(m.library.copiedFg, { name: 'login' }) })} />
+                <CommandBar command="fg ubuntu-setup" onCopied={() => toast({ message: fmt(m.library.copiedFg, { name: 'ubuntu-setup' }) })} />
+              </div>
+              <p style={{ marginBottom: 0, color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
                 {m.library.installNote}
               </p>
             </Card>
@@ -384,15 +389,14 @@ export default function DashboardPage() {
         ) : visible.length === 0 ? (
           <EmptyState icon="search" title={m.library.nothingTitle} message={m.library.nothingMessage} />
         ) : (
-          <Card variant="outlined">
+          <Card variant="outlined" className="fh-library-list">
             <div ref={listRef} className="fh-list-enter">
               <md-list>
                 {visible.map((snippet, index) => (
                   <div
                     key={snippet.name}
                     data-cursor={index === cursor ? 'true' : undefined}
-                    className={`fh-list-row${index === cursor ? ' fh-list-row--cursor' : ''}`}
-                    style={{ display: 'flex', alignItems: 'center' }}
+                    className={`fh-row-wrap fh-list-row${index === cursor ? ' fh-list-row--cursor' : ''}`}
                   >
                     {bulkMode ? (
                       <Checkbox
@@ -414,14 +418,31 @@ export default function DashboardPage() {
                         }}
                       />
                       {snippet.tags.length > 0 ? (
-                        <div style={{ display: 'flex', gap: 'var(--fh-space-1)', flexWrap: 'wrap', padding: '0 var(--fh-space-4) var(--fh-space-2)' }}>
-                          {snippet.tags.map((tag) => (
-                            <md-assist-chip key={tag} label={tag} />
+                        <div className="fh-row-meta" style={{ padding: '0 var(--fh-space-4) var(--fh-space-1)' }}>
+                          {snippet.tags.slice(0, 2).map((tag) => (
+                            <span key={tag} className="fh-tag-pill">
+                              {tag}
+                            </span>
                           ))}
+                          {snippet.tags.length > 2 ? (
+                            <span className="fh-tag-pill">{fmt(m.library.moreTags, { count: snippet.tags.length - 2 })}</span>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
-                    <StatusChip visibility={snippet.visibility} />
+                    <div className="fh-row-meta">
+                      {snippet.summary?.uses_sudo ? (
+                        <TrustBadge tone="warn" label={m.editor.usesSudo} />
+                      ) : (
+                        <TrustBadge tone="verified" label={`v${snippet.version}`} mono />
+                      )}
+                      <StatusChip visibility={snippet.visibility} />
+                      <IconButton
+                        icon="content_copy"
+                        label={m.library.menuCopyRun}
+                        onClick={() => void copy(`fg ${snippet.name}`, fmt(m.library.copiedFg, { name: snippet.name }))}
+                      />
+                    </div>
                     <Menu
                       buttonLabel={fmt(m.library.actionsFor, { name: snippet.name })}
                       items={[
@@ -479,14 +500,11 @@ export default function DashboardPage() {
             ) : sheetDetail.data ? (
               <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
                 <CodeBlock code={sheetDetail.data.body} label={fmt(m.library.previewCodeLabel, { name: sheetSnippet.name, version: sheetDetail.data.version })} />
-                <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center' }}>
-                  <code style={{ flex: 1 }}>fg {sheetSnippet.name}</code>
-                  <CopyIconButton
-                    text={`fg ${sheetSnippet.name}`}
-                    label={m.library.menuCopyRun}
-                    onCopied={() => toast({ message: fmt(m.library.copiedFg, { name: sheetSnippet.name }) })}
-                  />
-                </div>
+                <CommandBar
+                  command={`fg ${sheetSnippet.name}`}
+                  copyLabel={m.library.menuCopyRun}
+                  onCopied={() => toast({ message: fmt(m.library.copiedFg, { name: sheetSnippet.name }) })}
+                />
                 <Button
                   variant="filled"
                   onClick={() => navigate(`/${sheetSnippet.owner}/${sheetSnippet.name}`)}

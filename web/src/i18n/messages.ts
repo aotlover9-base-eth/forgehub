@@ -529,6 +529,7 @@ export const en = {
     tagLabel: 'Tag',
     tagHint: 'Lowercase letters, digits and hyphens. Snippets that already have it are skipped.',
     tagConfirm: 'Add tag',
+    moreTags: '+{count}',
   },
   landing: {
     docTitle: 'ForgeHub - save a command once, run it anywhere',
@@ -608,6 +609,10 @@ export const en = {
     welcome: 'Welcome back, {name}',
     subtitle: 'Jump back into your commands, or find something new worth saving.',
     newSnippet: 'New snippet',
+    statSnippets: 'Snippets',
+    statPublic: 'Public',
+    statStars: 'Stars',
+    statForks: 'Forks',
     firstStepsTitle: 'Two steps to your first saved command',
     step1Strong: 'Get the CLI.',
     step1Rest:

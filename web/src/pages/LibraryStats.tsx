@@ -15,19 +15,14 @@ function humanMs(ms: number): string {
 }
 
 /**
- * "Your library" summary (Peak C8): aggregates of the
- * caller's OWN cloud runs, reported by the CLI as runs
- * complete. Local runs are never reported - they stay on the
- * machine, where `fg stats` covers everything.
+ * "Your library" run summary (Obsidian stat grid).
  */
 export default function LibraryStats() {
   const stats = useMyStats();
   if (stats.isPending) {
     return (
-      <Card>
-        <div style={{ padding: 'var(--fh-space-4)' }}>
-          <Skeleton lines={2} />
-        </div>
+      <Card variant="outlined">
+        <Skeleton lines={2} />
       </Card>
     );
   }
@@ -36,42 +31,40 @@ export default function LibraryStats() {
   }
   const data = stats.data;
   return (
-    <Card>
-      <div style={{ display: 'grid', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-4)' }}>
-        <h2 style={{ margin: 0 }}>{m.libraryStats.title}</h2>
+    <Card variant="outlined">
+      <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+        <div className="fh-card-head" style={{ marginBottom: 0 }}>
+          <h2 className="fh-card-head__title">{m.libraryStats.title}</h2>
+        </div>
         {data.runs === 0 ? (
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>
             {m.libraryStats.emptyBefore} <code>fg stats</code> {m.libraryStats.emptyAfter}
           </p>
         ) : (
           <>
-            <div
-              style={{
-                display: 'flex',
-                gap: 'var(--fh-space-5)',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 'var(--md-sys-typescale-headline-medium-size)' }}>{data.runs}</div>
-                <div>{m.libraryStats.cloudRuns}</div>
+            <div className="fh-stats-strip" style={{ marginBottom: 0 }}>
+              <div className="fh-stat-tile">
+                <span className="fh-stat-tile__value">{data.runs}</span>
+                <span className="fh-stat-tile__label">{m.libraryStats.cloudRuns}</span>
               </div>
-              <div>
-                <div style={{ fontSize: 'var(--md-sys-typescale-headline-medium-size)' }}>{data.commands}</div>
-                <div>{m.libraryStats.commandsAutomated}</div>
+              <div className="fh-stat-tile">
+                <span className="fh-stat-tile__value">{data.commands}</span>
+                <span className="fh-stat-tile__label">{m.libraryStats.commandsAutomated}</span>
               </div>
-              <div>
-                <div style={{ fontSize: 'var(--md-sys-typescale-headline-medium-size)' }}>{humanMs(data.estimated_saved_ms)}</div>
-                <div>{m.libraryStats.estimatedSaved}</div>
+              <div className="fh-stat-tile">
+                <span className="fh-stat-tile__value">{humanMs(data.estimated_saved_ms)}</span>
+                <span className="fh-stat-tile__label">{m.libraryStats.estimatedSaved}</span>
               </div>
-              <div>
-                <div style={{ fontSize: 'var(--md-sys-typescale-headline-medium-size)' }}>{humanMs(data.total_ms)}</div>
-                <div>{m.libraryStats.spentRunning}</div>
+              <div className="fh-stat-tile">
+                <span className="fh-stat-tile__value">{humanMs(data.total_ms)}</span>
+                <span className="fh-stat-tile__label">{m.libraryStats.spentRunning}</span>
               </div>
               {data.failures > 0 ? (
-                <div>
-                  <div style={{ fontSize: 'var(--md-sys-typescale-headline-medium-size)' }}>{data.failures}</div>
-                  <div>{m.libraryStats.failedRuns}</div>
+                <div className="fh-stat-tile">
+                  <span className="fh-stat-tile__value" style={{ color: 'var(--fh-amber)' }}>
+                    {data.failures}
+                  </span>
+                  <span className="fh-stat-tile__label">{m.libraryStats.failedRuns}</span>
                 </div>
               ) : null}
             </div>
@@ -79,10 +72,18 @@ export default function LibraryStats() {
               {data.workflows.slice(0, 5).map((w) => (
                 <div
                   key={w.ref}
-                  style={{ display: 'flex', gap: 'var(--fh-space-2)', flexWrap: 'wrap' }}
+                  style={{
+                    display: 'flex',
+                    gap: 'var(--fh-space-2)',
+                    flexWrap: 'wrap',
+                    paddingBlock: 'var(--fh-space-1)',
+                    borderBottom: '1px solid var(--fh-line-subtle)',
+                  }}
                 >
-                  <code style={{ flex: 1, minWidth: 160 }}>{w.ref}</code>
-                  <span>
+                  <code className="fh-mono" style={{ flex: 1, minWidth: 160 }}>
+                    {w.ref}
+                  </code>
+                  <span style={{ color: 'var(--fh-text-2)' }}>
                     {fmt(m.libraryStats.runsLine, {
                       runs: w.runs,
                       runWord: w.runs === 1 ? m.libraryStats.runOne : m.libraryStats.runMany,
@@ -94,8 +95,9 @@ export default function LibraryStats() {
                 </div>
               ))}
             </div>
-            <p style={{ margin: 0 }}>
-              {m.libraryStats.footnoteBefore} <code>fg stats</code>{m.libraryStats.footnoteAfter}
+            <p style={{ margin: 0, color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+              {m.libraryStats.footnoteBefore} <code>fg stats</code>
+              {m.libraryStats.footnoteAfter}
             </p>
           </>
         )}
