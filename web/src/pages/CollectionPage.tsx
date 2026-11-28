@@ -149,7 +149,7 @@ export default function CollectionPage() {
           {data.items.length === 0 ? (
             <Card variant="outlined">
               <EmptyState
-                icon="playlist_add"
+                icon="library_books"
                 title={m.collection.emptyTitle}
                 message={
                   hiddenCount > 0
@@ -432,7 +432,7 @@ function ShareLinksCard({ owner, name }: { owner: string; name: string }) {
                 {link.active ? (
                   <Button
                     variant="text"
-                    icon="link_off"
+                    icon="close"
                     onClick={() =>
                       revoke.mutate(link.id, {
                         onSuccess: () => toast({ message: m.collection.shareRevokedToast }),

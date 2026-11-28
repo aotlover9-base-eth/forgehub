@@ -14,52 +14,6 @@ body:has(.fh-app) {
   color: var(--fh-text);
 }
 
-.fh-app.fh-shell {
-  background: var(--fh-canvas);
-}
-
-.fh-app .fh-topbar,
-.fh-app .fh-nav,
-.fh-app .fh-shell__main,
-.fh-app .fh-footer {
-  position: relative;
-  z-index: 1;
-}
-
-.fh-app .fh-topbar {
-  background: var(--fh-rail);
-  border-bottom: 1px solid var(--fh-line-subtle);
-}
-
-.fh-app .fh-nav--bar {
-  background: var(--fh-rail);
-  border-top: 1px solid var(--fh-line);
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-}
-
-.fh-app.fh-shell--compact .fh-shell__main {
-  padding-bottom: 96px;
-}
-
-.fh-app .fh-card {
-  background: var(--fh-surface);
-  border: 1px solid var(--fh-line);
-  transition: border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
-}
-
-.fh-app .fh-card:hover {
-  border-color: var(--fh-line-strong);
-}
-
-.fh-app .fh-footer {
-  background: transparent;
-  border-top: 1px solid var(--fh-line-subtle);
-}
-
 /* ---- Public Landing Scene (.fh-landing, decision D1 / D1b) ---- */
 .fh-landing {
   position: relative;
@@ -94,9 +48,23 @@ body:has(.fh-app) {
   background: var(--fh-rail);
 }
 
-.fh-landing-nav {
+.fh-landing-nav,
+.fh-landing-hero,
+.fh-landing-trust {
+  width: 100%;
   max-width: 72rem;
   margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.fh-landing-hero,
+.fh-landing-trust,
+.fh-landing-intro {
+  position: relative;
+  z-index: 10;
+}
+
+.fh-landing-nav {
   padding: 10px var(--fh-space-5);
   display: flex;
   align-items: center;
@@ -161,29 +129,34 @@ body:has(.fh-app) {
   font-weight: 500;
 }
 
-.fh-landing-cta-text {
-  color: var(--fh-text);
+.fh-landing-cta-text,
+.fh-landing-cta-solid,
+.fh-landing-join {
   text-decoration: none;
   font-size: var(--md-sys-typescale-body-medium-size);
+  white-space: nowrap;
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.fh-landing-cta-text {
+  color: var(--fh-text);
   font-weight: 500;
   padding: 8px 12px;
-  border-radius: var(--md-sys-shape-corner-medium);
-  white-space: nowrap;
 }
 
 .fh-landing-cta-text:hover {
   background: var(--fh-surface-raised);
 }
 
-.fh-landing-cta-solid {
+.fh-landing-cta-solid,
+.fh-landing-join {
   background: var(--fh-text);
   color: var(--fh-canvas);
-  border-radius: var(--md-sys-shape-corner-medium);
-  padding: 8px 16px;
-  text-decoration: none;
-  font-size: var(--md-sys-typescale-body-medium-size);
   font-weight: 600;
-  white-space: nowrap;
+}
+
+.fh-landing-cta-solid {
+  padding: 8px 16px;
   transition: opacity var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
 }
 
@@ -192,16 +165,17 @@ body:has(.fh-app) {
 }
 
 .fh-landing-hero {
-  position: relative;
-  z-index: 10;
-  flex: 1;
-  min-height: calc(100dvh - 11rem);
+  padding: var(--fh-space-7) var(--fh-space-5) var(--fh-space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: var(--fh-space-6);
+  align-items: center;
+}
+
+.fh-landing-hero-copy {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: var(--fh-space-7) var(--fh-space-5);
+  align-items: flex-start;
 }
 
 .fh-landing-display {
@@ -217,19 +191,16 @@ body:has(.fh-app) {
   color: var(--fh-text-2);
   font-size: var(--md-sys-typescale-body-large-size);
   line-height: var(--md-sys-typescale-body-large-line-height);
-  max-width: 44rem;
-  margin: 0 0 var(--fh-space-6);
+  max-width: 38rem;
+  margin: 0 0 var(--fh-space-5);
 }
 
 .fh-landing-pill-wrap {
   width: 100%;
-  max-width: 36rem;
+  max-width: 34rem;
 }
 
 .fh-landing-pill {
-  background: var(--fh-code);
-  border: 1px solid var(--fh-line);
-  border-radius: var(--md-sys-shape-corner-large);
   padding: 6px 6px 6px 18px;
   display: flex;
   align-items: center;
@@ -240,7 +211,6 @@ body:has(.fh-app) {
   flex: 1;
   min-width: 0;
   text-align: left;
-  font-family: 'Roboto Mono', monospace;
   font-size: var(--fh-code-size);
   color: var(--fh-text);
   white-space: nowrap;
@@ -253,46 +223,138 @@ body:has(.fh-app) {
 }
 
 .fh-landing-join {
-  background: var(--fh-text);
-  color: var(--fh-canvas);
-  border-radius: var(--md-sys-shape-corner-medium);
   padding: 10px 18px;
-  text-decoration: none;
-  font-size: var(--md-sys-typescale-body-medium-size);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
-.fh-landing-social {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  justify-content: center;
-  gap: var(--fh-space-4);
-  padding-bottom: var(--fh-space-6);
+.fh-landing-demo {
+  overflow: hidden;
+  text-align: left;
 }
 
-.fh-landing-circle {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--md-sys-shape-corner-medium);
-  border: 1px solid var(--fh-line);
-  background: var(--fh-surface);
+.fh-landing-demo__bar {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: var(--fh-space-2);
+  padding: 10px var(--fh-space-4);
+  background: var(--fh-surface);
+  border-bottom: 1px solid var(--fh-line-subtle);
+  font-size: var(--md-sys-typescale-label-small-size);
   color: var(--fh-text-2);
-  text-decoration: none;
 }
 
-.fh-landing-circle:hover {
+.fh-landing-demo__ctrl {
+  border: 1px solid var(--fh-line);
+  background: transparent;
+  color: var(--fh-text-2);
+  border-radius: var(--md-sys-shape-corner-small);
+  padding: 3px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fh-landing-demo__ctrl:hover {
   color: var(--fh-text);
   border-color: var(--fh-line-strong);
 }
 
+.fh-landing-demo__body {
+  padding: var(--fh-space-4);
+  font-size: var(--fh-code-size);
+  line-height: var(--fh-code-line-height);
+  display: grid;
+  gap: var(--fh-space-2);
+  min-height: 176px;
+}
+
+.fh-landing-demo__meta {
+  display: flex;
+  gap: var(--fh-space-2);
+  flex-wrap: wrap;
+  font-size: var(--md-sys-typescale-label-small-size);
+}
+
+.fh-landing-demo__hash {
+  color: var(--fh-emerald);
+}
+
+.fh-landing-demo__warn {
+  color: var(--fh-amber);
+}
+
+.fh-landing-demo__line {
+  color: var(--fh-text);
+  white-space: pre-wrap;
+}
+
+.fh-landing-demo__dim {
+  color: var(--fh-text-2);
+}
+
+.fh-landing-demo__beats {
+  display: flex;
+  gap: var(--fh-space-2);
+  padding: 0 var(--fh-space-4) var(--fh-space-3);
+}
+
+.fh-landing-demo__beat {
+  border: 1px solid var(--fh-line);
+  background: transparent;
+  color: var(--fh-text-3);
+  border-radius: var(--md-sys-shape-corner-small);
+  padding: 2px 8px;
+  font-size: var(--md-sys-typescale-label-small-size);
+  cursor: pointer;
+}
+
+.fh-landing-demo__beat--active {
+  background: var(--fh-surface-raised);
+  border-color: var(--fh-line-strong);
+  color: var(--fh-text);
+}
+
+.fh-landing-trust {
+  padding: 0 var(--fh-space-5) var(--fh-space-6);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--fh-space-4);
+}
+
+@media (max-width: 767px) {
+  .fh-landing-trust {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fh-landing-trust__card {
+  padding: var(--fh-space-4);
+  display: grid;
+  gap: var(--fh-space-2);
+  text-decoration: none;
+  color: var(--fh-text);
+  transition: border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+}
+
+.fh-landing-trust__card:hover {
+  border-color: var(--fh-line-strong);
+}
+
+.fh-landing-trust__head {
+  display: flex;
+  align-items: center;
+  gap: var(--fh-space-2);
+  color: var(--fh-text);
+  font-weight: 500;
+}
+
+.fh-landing-trust__body {
+  margin: 0;
+  color: var(--fh-text-2);
+  font-size: var(--md-sys-typescale-body-small-size);
+  line-height: var(--md-sys-typescale-body-small-line-height);
+}
+
 .fh-landing-intro {
-  position: relative;
-  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -325,9 +387,6 @@ body:has(.fh-app) {
 .fh-landing-video-card {
   width: 100%;
   max-width: 64rem;
-  background: var(--fh-surface);
-  border: 1px solid var(--fh-line);
-  border-radius: var(--md-sys-shape-corner-large);
   padding: var(--fh-space-3);
 }
 
@@ -350,9 +409,6 @@ body:has(.fh-app) {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border: 1px solid var(--fh-line);
-  border-radius: var(--md-sys-shape-corner-large);
-  background: var(--fh-code);
 }
 
 .fh-landing-loop-caption {

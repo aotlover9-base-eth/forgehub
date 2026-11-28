@@ -26,15 +26,15 @@ import { useLogout, useMe } from './api/hooks';
 import { fmt, m } from './i18n/messages';
 import { ErrorBoundary } from './ErrorBoundary';
 import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import SignupPage from './pages/SignupPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import DashboardPage from './pages/DashboardPage';
-import NotFoundPage from './pages/NotFoundPage';
 
-// Route-level code splitting: the heavy screens load on
-// demand so the first paint stays small.
+// Route-level code splitting: all secondary & heavy screens load
+// on demand so the initial bundle stays within budget.
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const SignupPage = lazy(() => import('./pages/SignupPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const CollectionPage = lazy(() => import('./pages/CollectionPage'));
 const EditorPage = lazy(() => import('./pages/EditorPage'));

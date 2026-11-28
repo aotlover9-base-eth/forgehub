@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMe } from '../api/hooks';
 import { m } from '../i18n/messages';
@@ -134,6 +134,112 @@ function BookIcon() {
   );
 }
 
+const DEMO_BEATS = [
+  {
+    id: 'run',
+    label: '01 Run',
+    cmd: '$ fg ubuntu-setup',
+    meta: 'resolving ada/ubuntu-setup -> v1',
+    hash: 'sha256:8d14a9f2',
+    warn: 'uses-sudo',
+    lines: ['fetching pinned revision...', 'verifying integrity against registry hash'],
+  },
+  {
+    id: 'confirm',
+    label: '02 Confirm',
+    cmd: 'Command preview (shown in full)',
+    meta: 'ada/ubuntu-setup · v1',
+    hash: 'sha256:8d14a9f2',
+    warn: 'uses-sudo',
+    lines: ['sudo apt-get update && sudo apt-get install -y curl git tmux', 'Proceed to run? [y/N]: y'],
+  },
+  {
+    id: 'done',
+    label: '03 Execute',
+    cmd: '$ sudo apt-get update && ...',
+    meta: 'running locally in your shell',
+    hash: 'sha256:8d14a9f2 · verified',
+    warn: '',
+    lines: ['0 added, 4 packages updated', '[ok] completed with exit status 0'],
+  },
+] as const;
+
+function TerminalDemoCard({ reducedMotion }: { reducedMotion: boolean }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [beat, setBeat] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setInView(entries.some((entry) => entry.isIntersecting));
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion || paused || !inView) return;
+    const timer = window.setInterval(() => {
+      setBeat((prev) => (prev + 1) % DEMO_BEATS.length);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, paused, inView]);
+
+  const activeIndex = reducedMotion ? 1 : beat;
+  const active = DEMO_BEATS[activeIndex];
+
+  return (
+    <div className="fh-landing-demo" ref={cardRef} aria-label={m.landing.demoTitle}>
+      <div className="fh-landing-demo__bar">
+        <span>{m.landing.demoTitle}</span>
+        {!reducedMotion ? (
+          <button
+            type="button"
+            className="fh-landing-demo__ctrl"
+            onClick={() => setPaused((p) => !p)}
+          >
+            {paused ? m.landing.demoPlay : m.landing.demoPause}
+          </button>
+        ) : null}
+      </div>
+      <div className="fh-landing-demo__body">
+        <div className="fh-landing-demo__line">{active.cmd}</div>
+        <div className="fh-landing-demo__meta">
+          <span className="fh-landing-demo__dim">{active.meta}</span>
+          <span className="fh-landing-demo__hash">{active.hash}</span>
+          {active.warn ? <span className="fh-landing-demo__warn">{active.warn}</span> : null}
+        </div>
+        {active.lines.map((line) => (
+          <div key={line} className="fh-landing-demo__dim">
+            {line}
+          </div>
+        ))}
+      </div>
+      <div className="fh-landing-demo__beats">
+        {DEMO_BEATS.map((item, idx) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`fh-landing-demo__beat${activeIndex === idx ? ' fh-landing-demo__beat--active' : ''}`}
+            onClick={() => {
+              setBeat(idx);
+              setPaused(true);
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function LandingPage() {
   const me = useMe();
   useEffect(() => {
@@ -185,53 +291,64 @@ export default function LandingPage() {
         </nav>
       </div>
       <main className="fh-landing-hero">
-        <h1 className="fh-landing-display">
-          {m.landing.heroTitleStart}
-          <em>{m.landing.heroTitleWord}</em>.
-        </h1>
-        <p className="fh-landing-sub">{m.landing.heroSub}</p>
-        <div className="fh-landing-pill-wrap">
-          <div className="fh-landing-pill">
-            <span className="fh-landing-cmd">
-              <span className="fh-landing-cmd-prompt">$ </span>fg ubuntu-setup
-            </span>
-            {signedIn ? (
-              <Link className="fh-landing-join" to="/explore">
-                {m.landing.exploreSnippets}
-              </Link>
-            ) : (
-              <Link className="fh-landing-join" to="/signup">
-                {m.landing.getStarted}
-              </Link>
-            )}
+        <div className="fh-landing-hero-copy">
+          <h1 className="fh-landing-display">
+            {m.landing.heroTitleStart}
+            <em>{m.landing.heroTitleWord}</em>.
+          </h1>
+          <p className="fh-landing-sub">{m.landing.heroSub}</p>
+          <div className="fh-landing-pill-wrap">
+            <div className="fh-landing-pill">
+              <span className="fh-landing-cmd">
+                <span className="fh-landing-cmd-prompt">$ </span>fg ubuntu-setup
+              </span>
+              {signedIn ? (
+                <Link className="fh-landing-join" to="/explore">
+                  {m.landing.exploreSnippets}
+                </Link>
+              ) : (
+                <Link className="fh-landing-join" to="/signup">
+                  {m.landing.getStarted}
+                </Link>
+              )}
+            </div>
           </div>
         </div>
+        <TerminalDemoCard reducedMotion={reducedMotion} />
       </main>
-      <nav className="fh-landing-social" aria-label={m.landing.socialAria}>
+      <nav className="fh-landing-trust" aria-label={m.landing.socialAria}>
+        <Link className="fh-landing-trust__card" to="/explore" aria-label={m.landing.explorePublicAria}>
+          <div className="fh-landing-trust__head">
+            <CompassIcon />
+            <span>{m.landing.trustFullTitle}</span>
+          </div>
+          <p className="fh-landing-trust__body">{m.landing.trustFullBody}</p>
+        </Link>
         <a
-          className="fh-landing-circle"
+          className="fh-landing-trust__card"
           href={REPO}
           target="_blank"
           rel="noreferrer"
           aria-label={m.landing.sourceAria}
         >
-          <TerminalIcon />
+          <div className="fh-landing-trust__head">
+            <TerminalIcon />
+            <span>{m.landing.trustHashTitle}</span>
+          </div>
+          <p className="fh-landing-trust__body">{m.landing.trustHashBody}</p>
         </a>
-        <Link
-          className="fh-landing-circle"
-          to="/explore"
-          aria-label={m.landing.explorePublicAria}
-        >
-          <CompassIcon />
-        </Link>
         <a
-          className="fh-landing-circle"
+          className="fh-landing-trust__card"
           href={GUIDE}
           target="_blank"
           rel="noreferrer"
           aria-label={m.landing.guideAria}
         >
-          <BookIcon />
+          <div className="fh-landing-trust__head">
+            <BookIcon />
+            <span>{m.landing.trustConfirmTitle}</span>
+          </div>
+          <p className="fh-landing-trust__body">{m.landing.trustConfirmBody}</p>
         </a>
       </nav>
       <section className="fh-landing-intro" aria-labelledby="intro-title">

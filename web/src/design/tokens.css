@@ -3,64 +3,13 @@
    fonts.css are the ONLY stylesheets allowed to contain
    colour/radius/font-size literals (check-tokens.mjs). */
 
-:root {
+:root,
+:root[data-theme='dark'],
+.fh-app {
   color-scheme: dark;
-  --md-sys-color-primary: #36618e;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #d1e4ff;
-  --md-sys-color-on-primary-container: #001d36;
-  --md-sys-color-primary-fixed: #d1e4ff;
-  --md-sys-color-primary-fixed-dim: #a0cafd;
-  --md-sys-color-on-primary-fixed: #001d36;
-  --md-sys-color-on-primary-fixed-variant: #194975;
-  --md-sys-color-secondary: #535f70;
-  --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-secondary-container: #d7e3f7;
-  --md-sys-color-on-secondary-container: #101c2b;
-  --md-sys-color-secondary-fixed: #d7e3f7;
-  --md-sys-color-secondary-fixed-dim: #bbc7db;
-  --md-sys-color-on-secondary-fixed: #101c2b;
-  --md-sys-color-on-secondary-fixed-variant: #3b4858;
-  --md-sys-color-tertiary: #6b5778;
-  --md-sys-color-on-tertiary: #ffffff;
-  --md-sys-color-tertiary-container: #f2daff;
-  --md-sys-color-on-tertiary-container: #251431;
-  --md-sys-color-tertiary-fixed: #f2daff;
-  --md-sys-color-tertiary-fixed-dim: #d6bee4;
-  --md-sys-color-on-tertiary-fixed: #251431;
-  --md-sys-color-on-tertiary-fixed-variant: #523f5f;
-  --md-sys-color-error: #ba1a1a;
-  --md-sys-color-on-error: #ffffff;
-  --md-sys-color-error-container: #ffdad6;
-  --md-sys-color-on-error-container: #410002;
-  --md-sys-color-surface: #f8f9ff;
-  --md-sys-color-on-surface: #191c20;
-  --md-sys-color-surface-variant: #dfe2eb;
-  --md-sys-color-on-surface-variant: #43474e;
-  --md-sys-color-surface-dim: #d8dae0;
-  --md-sys-color-surface-bright: #f8f9ff;
-  --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f2f3fa;
-  --md-sys-color-surface-container: #eceef4;
-  --md-sys-color-surface-container-high: #e6e8ee;
-  --md-sys-color-surface-container-highest: #e1e2e8;
-  --md-sys-color-inverse-surface: #2e3135;
-  --md-sys-color-inverse-on-surface: #eff0f7;
-  --md-sys-color-inverse-primary: #a0cafd;
-  --md-sys-color-outline: #73777f;
-  --md-sys-color-outline-variant: #c3c7cf;
-  --md-sys-color-scrim: #000000;
-  --md-sys-color-shadow: #000000;
 
   /* Typescale (Obsidian Precision + M3 role names). */
-  --md-sys-typescale-display-large-size: 57px;
-  --md-sys-typescale-display-large-line-height: 64px;
-  --md-sys-typescale-display-medium-size: 45px;
-  --md-sys-typescale-display-medium-line-height: 52px;
   --md-sys-typescale-display-small-size: 36px;
-  --md-sys-typescale-display-small-line-height: 44px;
-  --md-sys-typescale-headline-large-size: 32px;
-  --md-sys-typescale-headline-large-line-height: 40px;
   --md-sys-typescale-headline-medium-size: 28px;
   --md-sys-typescale-headline-medium-line-height: 36px;
   --md-sys-typescale-headline-small-size: 22px;
@@ -70,7 +19,6 @@
   --md-sys-typescale-title-medium-size: 16px;
   --md-sys-typescale-title-medium-line-height: 24px;
   --md-sys-typescale-title-small-size: 14px;
-  --md-sys-typescale-title-small-line-height: 20px;
   --md-sys-typescale-body-large-size: 16px;
   --md-sys-typescale-body-large-line-height: 24px;
   --md-sys-typescale-body-medium-size: 14px;
@@ -78,7 +26,6 @@
   --md-sys-typescale-body-small-size: 12px;
   --md-sys-typescale-body-small-line-height: 18px;
   --md-sys-typescale-label-large-size: 14px;
-  --md-sys-typescale-label-large-line-height: 20px;
   --md-sys-typescale-label-medium-size: 12px;
   --md-sys-typescale-label-medium-line-height: 16px;
   --md-sys-typescale-label-small-size: 11px;
@@ -128,7 +75,6 @@
   --md-sys-shape-corner-full: 9999px;
 
   /* Spacing (4pt grid). */
-  --fh-space-0: 0px;
   --fh-space-1: 4px;
   --fh-space-2: 8px;
   --fh-space-3: 12px;
@@ -162,17 +108,13 @@
   --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
 
-  /* Required M3 state-layer opacities + Obsidian hover opacity. */
+  /* Required M3 state-layer opacities. */
   --md-sys-state-hover-state-layer-opacity: 0.08;
   --md-sys-state-focus-state-layer-opacity: 0.1;
   --md-sys-state-pressed-state-layer-opacity: 0.1;
   --md-sys-state-dragged-state-layer-opacity: 0.16;
-  --fh-state-hover-opacity: 0.06;
 
   /* Hairlines replace drop shadows; menus only keep a light drop shadow. */
-  --md-sys-elevation-1: none;
-  --md-sys-elevation-2: 0 8px 24px rgb(0 0 0 / 0.4);
-  --md-sys-elevation-3: 0 12px 32px rgb(0 0 0 / 0.48);
   --fh-shadow-menu: 0 8px 24px rgb(0 0 0 / 0.4);
 
   /* Obsidian Precision neutral ramp. */
@@ -215,145 +157,20 @@
   --fh-nav-active: var(--fh-surface-raised);
   --fh-nav-active-text: var(--fh-text);
 
-  /* @material/web typography tokens. */
-  --md-primary-color: var(--md-sys-color-primary);
-  --md-ref-typeface-brand: 'Roboto Flex', system-ui, sans-serif;
-  --md-ref-typeface-plain: 'Roboto Flex', system-ui, sans-serif;
-}
-
-/* Dark scheme baseline pinned on <html data-theme="dark">. */
-:root[data-theme='dark'],
-.fh-app {
-  color-scheme: dark;
-  --md-sys-color-primary: #a0cafd;
-  --md-sys-color-on-primary: #003258;
-  --md-sys-color-primary-container: #194975;
-  --md-sys-color-on-primary-container: #d1e4ff;
-  --md-sys-color-primary-fixed: #d1e4ff;
-  --md-sys-color-primary-fixed-dim: #a0cafd;
-  --md-sys-color-on-primary-fixed: #001d36;
-  --md-sys-color-on-primary-fixed-variant: #194975;
-  --md-sys-color-secondary: #bbc7db;
-  --md-sys-color-on-secondary: #253140;
-  --md-sys-color-secondary-container: #3b4858;
-  --md-sys-color-on-secondary-container: #d7e3f7;
-  --md-sys-color-secondary-fixed: #d7e3f7;
-  --md-sys-color-secondary-fixed-dim: #bbc7db;
-  --md-sys-color-on-secondary-fixed: #101c2b;
-  --md-sys-color-on-secondary-fixed-variant: #3b4858;
-  --md-sys-color-tertiary: #d6bee4;
-  --md-sys-color-on-tertiary: #3b2948;
-  --md-sys-color-tertiary-container: #523f5f;
-  --md-sys-color-on-tertiary-container: #f2daff;
-  --md-sys-color-tertiary-fixed: #f2daff;
-  --md-sys-color-tertiary-fixed-dim: #d6bee4;
-  --md-sys-color-on-tertiary-fixed: #251431;
-  --md-sys-color-on-tertiary-fixed-variant: #523f5f;
-  --md-sys-color-error: #ffb4ab;
-  --md-sys-color-on-error: #690005;
-  --md-sys-color-error-container: #93000a;
-  --md-sys-color-on-error-container: #ffdad6;
-  --md-sys-color-surface: #111418;
-  --md-sys-color-on-surface: #e1e2e8;
-  --md-sys-color-surface-variant: #43474e;
-  --md-sys-color-on-surface-variant: #c3c7cf;
-  --md-sys-color-surface-dim: #111418;
-  --md-sys-color-surface-bright: #36393e;
-  --md-sys-color-surface-container-lowest: #0b0e13;
-  --md-sys-color-surface-container-low: #191c20;
-  --md-sys-color-surface-container: #1d2024;
-  --md-sys-color-surface-container-high: #272a2f;
-  --md-sys-color-surface-container-highest: #32353a;
-  --md-sys-color-inverse-surface: #e1e2e8;
-  --md-sys-color-inverse-on-surface: #2e3135;
-  --md-sys-color-inverse-primary: #36618e;
-  --md-sys-color-outline: #8d9199;
-  --md-sys-color-outline-variant: #43474e;
-  --md-sys-color-scrim: #000000;
-  --md-sys-color-shadow: #000000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']):not([data-theme='dark']) {
-    color-scheme: dark;
-    --md-sys-color-primary: #a0cafd;
-    --md-sys-color-on-primary: #003258;
-    --md-sys-color-primary-container: #194975;
-    --md-sys-color-on-primary-container: #d1e4ff;
-    --md-sys-color-primary-fixed: #d1e4ff;
-    --md-sys-color-primary-fixed-dim: #a0cafd;
-    --md-sys-color-on-primary-fixed: #001d36;
-    --md-sys-color-on-primary-fixed-variant: #194975;
-    --md-sys-color-secondary: #bbc7db;
-    --md-sys-color-on-secondary: #253140;
-    --md-sys-color-secondary-container: #3b4858;
-    --md-sys-color-on-secondary-container: #d7e3f7;
-    --md-sys-color-secondary-fixed: #d7e3f7;
-    --md-sys-color-secondary-fixed-dim: #bbc7db;
-    --md-sys-color-on-secondary-fixed: #101c2b;
-    --md-sys-color-on-secondary-fixed-variant: #3b4858;
-    --md-sys-color-tertiary: #d6bee4;
-    --md-sys-color-on-tertiary: #3b2948;
-    --md-sys-color-tertiary-container: #523f5f;
-    --md-sys-color-on-tertiary-container: #f2daff;
-    --md-sys-color-tertiary-fixed: #f2daff;
-    --md-sys-color-tertiary-fixed-dim: #d6bee4;
-    --md-sys-color-on-tertiary-fixed: #251431;
-    --md-sys-color-on-tertiary-fixed-variant: #523f5f;
-    --md-sys-color-error: #ffb4ab;
-    --md-sys-color-on-error: #690005;
-    --md-sys-color-error-container: #93000a;
-    --md-sys-color-on-error-container: #ffdad6;
-    --md-sys-color-surface: #111418;
-    --md-sys-color-on-surface: #e1e2e8;
-    --md-sys-color-surface-variant: #43474e;
-    --md-sys-color-on-surface-variant: #c3c7cf;
-    --md-sys-color-surface-dim: #111418;
-    --md-sys-color-surface-bright: #36393e;
-    --md-sys-color-surface-container-lowest: #0b0e13;
-    --md-sys-color-surface-container-low: #191c20;
-    --md-sys-color-surface-container: #1d2024;
-    --md-sys-color-surface-container-high: #272a2f;
-    --md-sys-color-surface-container-highest: #32353a;
-    --md-sys-color-inverse-surface: #e1e2e8;
-    --md-sys-color-inverse-on-surface: #2e3135;
-    --md-sys-color-inverse-primary: #36618e;
-    --md-sys-color-outline: #8d9199;
-    --md-sys-color-outline-variant: #43474e;
-    --md-sys-color-scrim: #000000;
-    --md-sys-color-shadow: #000000;
-  }
-}
-
-/* Obsidian Precision scope (.fh-app): re-points the Material
-   colour roles onto the layered obsidian ramp and semantic
-   safety states without glass blur or smoke wallpaper. */
-:root[data-theme='dark'],
-.fh-app {
+  /* Obsidian Precision scope: re-points the Material colour roles
+     onto the layered obsidian ramp and semantic safety states. */
   --md-sys-color-primary: var(--fh-text);
   --md-sys-color-on-primary: var(--fh-canvas);
   --md-sys-color-primary-container: var(--fh-surface-raised);
   --md-sys-color-on-primary-container: var(--fh-text);
-  --md-sys-color-primary-fixed: var(--fh-text);
-  --md-sys-color-primary-fixed-dim: var(--fh-text-2);
-  --md-sys-color-on-primary-fixed: var(--fh-canvas);
-  --md-sys-color-on-primary-fixed-variant: var(--fh-canvas);
   --md-sys-color-secondary: var(--fh-text-2);
   --md-sys-color-on-secondary: var(--fh-canvas);
   --md-sys-color-secondary-container: var(--fh-surface-raised);
   --md-sys-color-on-secondary-container: var(--fh-text);
-  --md-sys-color-secondary-fixed: var(--fh-text);
-  --md-sys-color-secondary-fixed-dim: var(--fh-text-2);
-  --md-sys-color-on-secondary-fixed: var(--fh-canvas);
-  --md-sys-color-on-secondary-fixed-variant: var(--fh-canvas);
   --md-sys-color-tertiary: var(--fh-sky);
   --md-sys-color-on-tertiary: var(--fh-canvas);
   --md-sys-color-tertiary-container: var(--fh-sky-tint);
   --md-sys-color-on-tertiary-container: var(--fh-sky);
-  --md-sys-color-tertiary-fixed: var(--fh-sky);
-  --md-sys-color-tertiary-fixed-dim: var(--fh-sky);
-  --md-sys-color-on-tertiary-fixed: var(--fh-canvas);
-  --md-sys-color-on-tertiary-fixed-variant: var(--fh-canvas);
   --md-sys-color-error: var(--fh-red);
   --md-sys-color-on-error: var(--fh-canvas);
   --md-sys-color-error-container: var(--fh-red-tint);
@@ -362,20 +179,13 @@
   --md-sys-color-on-surface: var(--fh-text);
   --md-sys-color-surface-variant: var(--fh-surface);
   --md-sys-color-on-surface-variant: var(--fh-text-2);
-  --md-sys-color-surface-dim: var(--fh-canvas);
-  --md-sys-color-surface-bright: var(--fh-surface-raised);
   --md-sys-color-surface-container-lowest: var(--fh-code);
   --md-sys-color-surface-container-low: var(--fh-rail);
   --md-sys-color-surface-container: var(--fh-surface);
   --md-sys-color-surface-container-high: var(--fh-surface-raised);
   --md-sys-color-surface-container-highest: var(--fh-surface-raised);
-  --md-sys-color-inverse-surface: var(--fh-text);
-  --md-sys-color-inverse-on-surface: var(--fh-canvas);
-  --md-sys-color-inverse-primary: var(--fh-canvas);
   --md-sys-color-outline: var(--fh-outline);
   --md-sys-color-outline-variant: var(--fh-line);
-  --md-sys-color-scrim: var(--fh-canvas);
-  --md-sys-color-shadow: var(--fh-canvas);
 
   /* @material/web control skinning through variables. */
   --md-filled-button-container-shape: var(--md-sys-shape-corner-medium);
@@ -406,4 +216,9 @@
   --md-switch-selected-handle-color: var(--fh-canvas);
   --md-switch-unselected-track-color: var(--fh-surface-raised);
   --md-switch-unselected-outline-color: var(--fh-outline);
+
+  /* @material/web typography tokens. */
+  --md-primary-color: var(--md-sys-color-primary);
+  --md-ref-typeface-brand: 'Roboto Flex', system-ui, sans-serif;
+  --md-ref-typeface-plain: 'Roboto Flex', system-ui, sans-serif;
 }

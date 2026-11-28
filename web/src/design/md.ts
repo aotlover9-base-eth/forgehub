@@ -25,7 +25,6 @@ import '@material/web/menu/menu-item.js';
 import '@material/web/tabs/tabs.js';
 import '@material/web/tabs/primary-tab.js';
 import '@material/web/fab/fab.js';
-import '@material/web/icon/icon.js';
 import '@material/web/list/list.js';
 import '@material/web/list/list-item.js';
 import '@material/web/radio/radio.js';
@@ -60,7 +59,6 @@ import type { MdFab } from '@material/web/fab/fab';
 import type { MdLinearProgress } from '@material/web/progress/linear-progress';
 import type { MdCircularProgress } from '@material/web/progress/circular-progress';
 import type { MdDivider } from '@material/web/divider/divider';
-import type { MdIcon } from '@material/web/icon/icon';
 import type { MdList } from '@material/web/list/list';
 import type { MdListItem } from '@material/web/list/list-item';
 import type * as React from 'react';
@@ -110,7 +108,6 @@ declare module 'react' {
       'md-linear-progress': MdProps<MdLinearProgress>;
       'md-circular-progress': MdProps<MdCircularProgress>;
       'md-divider': MdProps<MdDivider>;
-      'md-icon': MdProps<MdIcon>;
       'md-list': MdProps<MdList>;
       'md-list-item': MdProps<MdListItem>;
     }

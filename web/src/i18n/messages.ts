@@ -577,6 +577,15 @@ export const en = {
     transcript5:
       'Keep snippets private, share a link, or publish them. Search, star and fork. Record in your terminal and push like git.',
     transcript6: 'ForgeHub. Save a command once. Run it anywhere with fg.',
+    demoTitle: 'fg — confirmation preview',
+    demoPause: 'Pause preview',
+    demoPlay: 'Play preview',
+    trustFullTitle: 'Shown in full',
+    trustFullBody: 'Inspect every command, parameter, and sudo flag before execution.',
+    trustHashTitle: 'Pinned by hash',
+    trustHashBody: 'Every saved snippet revision is content-addressed by sha256.',
+    trustConfirmTitle: 'Runs only when you say yes',
+    trustConfirmBody: 'No silent pipes: ForgeHub shows diffs on update and asks to confirm.',
   },
   explore: {
     title: 'Explore',

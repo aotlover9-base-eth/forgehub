@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import LandingPage from './LandingPage';
@@ -109,5 +109,16 @@ describe('LandingPage (Obsidian scene)', () => {
     // including the closing line.
     expect(document.body.textContent).toContain('Save a command once. Run it anywhere with fg.');
     expect(document.body.textContent).toContain("Other people's snippets need a typed yes.");
+  });
+
+  it('renders the interactive terminal preview with pause control and trust cards', () => {
+    renderLanding();
+    expect(screen.getByText('Shown in full')).toBeTruthy();
+    expect(screen.getByText('Pinned by hash')).toBeTruthy();
+    expect(screen.getByText('Runs only when you say yes')).toBeTruthy();
+
+    const pauseBtn = screen.getByRole('button', { name: 'Pause preview' });
+    fireEvent.click(pauseBtn);
+    expect(screen.getByRole('button', { name: 'Play preview' })).toBeTruthy();
   });
 });
