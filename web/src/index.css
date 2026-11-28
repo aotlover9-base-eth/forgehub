@@ -1,7 +1,7 @@
 @import './design/tokens.css';
 @import './design/fonts.css';
 @import './design/components.css';
-@import './design/observe.css';
+@import './design/theme.css';
 
 body {
   margin: 0;

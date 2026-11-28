@@ -142,41 +142,41 @@ export default function LandingPage() {
   const signedIn = Boolean(me.data);
   const reducedMotion = usePrefersReducedMotion();
   return (
-    <div className="observe-root">
-      <div className="observe-bg" aria-hidden="true" />
-      <div className="observe-nav-wrap">
-        <nav className="liquid-glass observe-nav" aria-label={m.landing.navAria}>
-          <div className="observe-brand-group">
-            <Link to="/" className="observe-brand" aria-label={m.landing.homeAria}>
+    <div className="fh-landing">
+      <div className="fh-landing-bg" aria-hidden="true" />
+      <div className="fh-landing-nav-wrap">
+        <nav className="fh-landing-nav" aria-label={m.landing.navAria}>
+          <div className="fh-landing-brand-group">
+            <Link to="/" className="fh-landing-brand" aria-label={m.landing.homeAria}>
               <LogoMark />
-              <span className="observe-wordmark">ForgeHub</span>
+              <span className="fh-landing-wordmark">ForgeHub</span>
             </Link>
-            <div className="observe-nav-links">
-              <Link className="observe-link" to="/explore">
+            <div className="fh-landing-nav-links">
+              <Link className="fh-landing-link" to="/explore">
                 {m.landing.explore}
               </Link>
-              <a className="observe-link" href={REPO} target="_blank" rel="noreferrer">
+              <a className="fh-landing-link" href={REPO} target="_blank" rel="noreferrer">
                 {m.landing.github}
               </a>
-              <a className="observe-link" href={GUIDE} target="_blank" rel="noreferrer">
+              <a className="fh-landing-link" href={GUIDE} target="_blank" rel="noreferrer">
                 {m.landing.guide}
               </a>
             </div>
           </div>
-          <div className="observe-actions">
+          <div className="fh-landing-actions">
             {signedIn ? (
               <>
-                <span className="observe-user">{me.data?.username}</span>
-                <Link className="observe-cta-solid" to="/dashboard">
+                <span className="fh-landing-user">{me.data?.username}</span>
+                <Link className="fh-landing-cta-solid" to="/dashboard">
                   {m.landing.openLibrary}
                 </Link>
               </>
             ) : (
               <>
-                <Link className="observe-cta-text" to="/login">
+                <Link className="fh-landing-cta-text" to="/login">
                   {m.landing.login}
                 </Link>
-                <Link className="observe-cta-solid" to="/signup">
+                <Link className="fh-landing-cta-solid" to="/signup">
                   {m.landing.createAccount}
                 </Link>
               </>
@@ -184,36 +184,32 @@ export default function LandingPage() {
           </div>
         </nav>
       </div>
-      <main className="observe-hero">
-        <h1 className="observe-display">
+      <main className="fh-landing-hero">
+        <h1 className="fh-landing-display">
           {m.landing.heroTitleStart}
           <em>{m.landing.heroTitleWord}</em>.
         </h1>
-        <p className="observe-sub">{m.landing.heroSub}</p>
-        <div className="observe-pill-wrap">
-          <div className="liquid-glass observe-pill">
-            <span className="observe-cmd">
-              <span className="observe-cmd-prompt">$ </span>fg ubuntu-setup
+        <p className="fh-landing-sub">{m.landing.heroSub}</p>
+        <div className="fh-landing-pill-wrap">
+          <div className="fh-landing-pill">
+            <span className="fh-landing-cmd">
+              <span className="fh-landing-cmd-prompt">$ </span>fg ubuntu-setup
             </span>
             {signedIn ? (
-              <Link className="observe-join" to="/explore">
+              <Link className="fh-landing-join" to="/explore">
                 {m.landing.exploreSnippets}
               </Link>
             ) : (
-              <Link className="observe-join" to="/signup">
+              <Link className="fh-landing-join" to="/signup">
                 {m.landing.getStarted}
               </Link>
             )}
           </div>
         </div>
       </main>
-      {/* A nav landmark (not a bare div) so the strip sits
-          inside a landmark region for the axe sweep; the
-          class drives all styling, so the look is unchanged
-          from the original Observe markup. */}
-      <nav className="observe-social" aria-label={m.landing.socialAria}>
+      <nav className="fh-landing-social" aria-label={m.landing.socialAria}>
         <a
-          className="liquid-glass-circle observe-circle"
+          className="fh-landing-circle"
           href={REPO}
           target="_blank"
           rel="noreferrer"
@@ -222,14 +218,14 @@ export default function LandingPage() {
           <TerminalIcon />
         </a>
         <Link
-          className="liquid-glass-circle observe-circle"
+          className="fh-landing-circle"
           to="/explore"
           aria-label={m.landing.explorePublicAria}
         >
           <CompassIcon />
         </Link>
         <a
-          className="liquid-glass-circle observe-circle"
+          className="fh-landing-circle"
           href={GUIDE}
           target="_blank"
           rel="noreferrer"
@@ -238,17 +234,17 @@ export default function LandingPage() {
           <BookIcon />
         </a>
       </nav>
-      <section className="observe-intro" aria-labelledby="intro-title">
-        <h2 className="observe-intro-title" id="intro-title">
+      <section className="fh-landing-intro" aria-labelledby="intro-title">
+        <h2 className="fh-landing-intro-title" id="intro-title">
           {m.landing.introTitle}
         </h2>
-        <p className="observe-intro-sub">{m.landing.introSub}</p>
-        <a className="observe-skip" href="#after-intro">
+        <p className="fh-landing-intro-sub">{m.landing.introSub}</p>
+        <a className="fh-landing-skip" href="#after-intro">
           {m.landing.skipVideo}
         </a>
-        <div className="liquid-glass observe-video-card">
+        <div className="fh-landing-video-card">
           <video
-            className="observe-video"
+            className="fh-landing-video"
             controls
             preload="metadata"
             playsInline
@@ -266,16 +262,16 @@ export default function LandingPage() {
             />
           </video>
         </div>
-        <figure className="observe-loop-card">
+        <figure className="fh-landing-loop-card">
           {reducedMotion ? (
             <img
-              className="observe-loop-media"
+              className="fh-landing-loop-media"
               src="/video/poster.png"
               alt={m.landing.loopAlt}
             />
           ) : (
             <video
-              className="observe-loop-media"
+              className="fh-landing-loop-media"
               autoPlay
               muted
               loop
@@ -288,11 +284,11 @@ export default function LandingPage() {
               <source src="/video/intro-1080p.webm" type="video/webm" />
             </video>
           )}
-          <figcaption className="observe-loop-caption">{m.landing.loopCaption}</figcaption>
+          <figcaption className="fh-landing-loop-caption">{m.landing.loopCaption}</figcaption>
         </figure>
-        <details className="observe-transcript">
+        <details className="fh-landing-transcript">
           <summary>{m.landing.transcript}</summary>
-          <div className="observe-transcript-body">
+          <div className="fh-landing-transcript-body">
             <p>{m.landing.transcript1}</p>
             <p>{m.landing.transcript2}</p>
             <p>{m.landing.transcript3}</p>

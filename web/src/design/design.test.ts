@@ -22,10 +22,9 @@ describe('generated tokens', () => {
 
   it('meet WCAG AA (4.5:1) for every text pair the UI uses, in both schemes', () => {
     // The generated schemes are the generator's contract; the
-    // app ships the dark scheme only, re-pointed to the
-    // Observe monochrome palette by the .observe-app scope
-    // (whose own pairs are pinned in observe.test.ts). This
-    // suite guards every foreground/background combination
+    // app ships the dark Obsidian Precision palette by the
+    // .fh-app scope (whose own pairs are pinned in theme.test.ts).
+    // This suite guards every foreground/background combination
     // components render text with in the generated values.
     const pairs: [string, string][] = [
       ['on-surface', 'surface'],

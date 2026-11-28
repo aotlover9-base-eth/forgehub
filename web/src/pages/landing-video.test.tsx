@@ -38,17 +38,17 @@ afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
-describe('LandingPage (Observe scene)', () => {
+describe('LandingPage (Obsidian scene)', () => {
   it('renders the serif headline and the command pill', () => {
     const { container } = renderLanding();
     const heading = screen.getByRole('heading', {
       level: 1,
       name: 'Save a command once, run it anywhere.',
     });
-    expect(heading.className).toContain('observe-display');
-    expect(container.querySelector('.observe-root')).not.toBeNull();
-    expect(container.querySelector('.liquid-glass.observe-nav')).not.toBeNull();
-    const pill = container.querySelector('.liquid-glass.observe-pill');
+    expect(heading.className).toContain('fh-landing-display');
+    expect(container.querySelector('.fh-landing')).not.toBeNull();
+    expect(container.querySelector('.fh-landing-nav')).not.toBeNull();
+    const pill = container.querySelector('.fh-landing-pill');
     expect(pill).not.toBeNull();
     expect(pill!.textContent).toContain('fg ubuntu-setup');
     expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe('/signup');
@@ -56,7 +56,7 @@ describe('LandingPage (Observe scene)', () => {
 
   it('offers the intro video with poster, controls and default captions, without autoplay', () => {
     const { container } = renderLanding();
-    const video = container.querySelector<HTMLVideoElement>('video.observe-video');
+    const video = container.querySelector<HTMLVideoElement>('video.fh-landing-video');
     expect(video).not.toBeNull();
     expect(video!.getAttribute('poster')).toBe('/video/poster.png');
     expect(video!.hasAttribute('controls')).toBe(true);
@@ -79,7 +79,7 @@ describe('LandingPage (Observe scene)', () => {
   it('autoplays the hero loop muted when reduced motion is not requested', () => {
     stubMatchMedia(false);
     const { container } = renderLanding();
-    const loop = container.querySelector<HTMLVideoElement>('video.observe-loop-media');
+    const loop = container.querySelector<HTMLVideoElement>('video.fh-landing-loop-media');
     expect(loop).not.toBeNull();
     expect(loop!.autoplay).toBe(true);
     expect(loop!.muted).toBe(true);
@@ -93,8 +93,8 @@ describe('LandingPage (Observe scene)', () => {
   it('shows the poster still instead of the loop under reduced motion', () => {
     stubMatchMedia(true);
     const { container } = renderLanding();
-    expect(container.querySelector('video.observe-loop-media')).toBeNull();
-    const still = container.querySelector<HTMLImageElement>('img.observe-loop-media');
+    expect(container.querySelector('video.fh-landing-loop-media')).toBeNull();
+    const still = container.querySelector<HTMLImageElement>('img.fh-landing-loop-media');
     expect(still).not.toBeNull();
     expect(still!.getAttribute('src')).toBe('/video/poster.png');
     expect(still!.getAttribute('alt')).toContain('confirmation card');
