@@ -39,6 +39,12 @@ fn s(v: &str) -> Value {
 
 fn param_json(p: &Param) -> Value {
     let mut m = Map::new();
+    if !p.choices.is_empty() {
+        m.insert(
+            "choices".into(),
+            Value::Array(p.choices.iter().map(|c| s(c)).collect()),
+        );
+    }
     if let Some(d) = &p.default {
         m.insert("default".into(), s(d));
     }
@@ -47,6 +53,9 @@ fn param_json(p: &Param) -> Value {
     }
     if p.required {
         m.insert("required".into(), Value::Bool(true));
+    }
+    if let Some(kind) = &p.kind {
+        m.insert("type".into(), s(kind));
     }
     Value::Object(m)
 }
@@ -381,5 +390,15 @@ mod tests {
     #[test]
     fn canonical_script_keeps_inner_spaces() {
         assert_eq!(canonical_script_body("a \n\nb\n\n\n"), "a \n\nb\n");
+    }
+
+    #[test]
+    fn changed_param_type_or_choices_changes_hash() {
+        let a = parse("name: d\nvariables:\n  ENV:\n    type: choice\n    choices: [dev, prod]\nsteps: ['echo {{ENV}}']\n");
+        let b = parse("name: d\nvariables:\n  ENV:\n    type: choice\n    choices: [dev, stage, prod]\nsteps: ['echo {{ENV}}']\n");
+        let c = parse("name: d\nvariables:\n  ENV:\n    type: text\nsteps: ['echo {{ENV}}']\n");
+        let d = parse("name: d\nvariables:\n  ENV:\n    type: secret\nsteps: ['echo {{ENV}}']\n");
+        assert_ne!(content_hash(&a), content_hash(&b));
+        assert_ne!(content_hash(&c), content_hash(&d));
     }
 }

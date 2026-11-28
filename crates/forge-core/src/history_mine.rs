@@ -73,13 +73,16 @@ impl Candidate {
 pub fn parse_history_text(text: &str) -> Vec<HistEntry> {
     let mut out: Vec<HistEntry> = Vec::new();
     let mut pending_ts: Option<i64> = None;
+    let mut in_fish_paths = false;
     for line in text.lines() {
         let line = line.trim_end_matches(['\r', '\n']);
         if line.trim().is_empty() {
+            in_fish_paths = false;
             continue;
         }
         // fish: `- cmd: git pull` followed by `  when: 1700000000`
         if let Some(rest) = line.strip_prefix("- cmd: ") {
+            in_fish_paths = false;
             out.push(HistEntry {
                 command: unescape_fish(rest.trim()),
                 timestamp: None,
@@ -87,12 +90,21 @@ pub fn parse_history_text(text: &str) -> Vec<HistEntry> {
             continue;
         }
         if let Some(rest) = line.trim_start().strip_prefix("when: ") {
+            in_fish_paths = false;
             if let Some(last) = out.last_mut() {
                 last.timestamp = rest.trim().parse().ok();
             }
             continue;
         }
-        if line.trim_start().starts_with("paths:") || line.trim_start().starts_with("- /") {
+        if line.trim_start().starts_with("paths:") {
+            in_fish_paths = true;
+            continue;
+        }
+        if in_fish_paths && line.trim_start().starts_with("- ") {
+            continue;
+        }
+        in_fish_paths = false;
+        if line.trim_start().starts_with("- /") {
             continue;
         }
         // zsh extended history: `: 1700000000:0;git pull`
@@ -105,9 +117,12 @@ pub fn parse_history_text(text: &str) -> Vec<HistEntry> {
         }
         // bash HISTTIMEFORMAT: a `#<epoch>` line preceding the command
         if let Some(rest) = line.strip_prefix('#') {
-            if let Ok(ts) = rest.trim().parse::<i64>() {
-                pending_ts = Some(ts);
-                continue;
+            let trimmed = rest.trim();
+            if trimmed.len() >= 9 && trimmed.bytes().all(|b| b.is_ascii_digit()) {
+                if let Ok(ts) = trimmed.parse::<i64>() {
+                    pending_ts = Some(ts);
+                    continue;
+                }
             }
         }
         push_command(&mut out, line, pending_ts.take());
@@ -127,7 +142,23 @@ fn push_command(out: &mut Vec<HistEntry>, cmd: &str, timestamp: Option<i64>) {
 }
 
 fn unescape_fish(s: &str) -> String {
-    s.replace("\\\\", "\\").replace("\\n", "\n")
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('\\') | None => out.push('\\'),
+                Some('n') => out.push('\n'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Normalize a command so trivially different invocations group

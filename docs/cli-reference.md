@@ -15,7 +15,7 @@ Config (Peak B9): `fg config list|get|set` manages five validated keys of `confi
 ## Commands at a glance
 
 - `forgehub init` - Create the `ForgeHub` home and config
-- `forgehub record` - Record a shell session as a snippet
+- `forgehub record` - Build a workflow step by step (or `--live` to record a shell session)
 - `forgehub run` - Run a snippet by name
 - `forgehub list` - List local snippets
 - `forgehub show` - Show a snippet (card + numbered commands)
@@ -76,7 +76,7 @@ Examples:
 ### `forgehub record`
 
 ```text
-Record a shell session as a snippet
+Build a workflow step by step (or record a live shell session with --live)
 
 Usage: forgehub record [OPTIONS] [NAME]
 
@@ -91,6 +91,7 @@ Options:
       --force                      Overwrite an existing snippet with the same name
   -v, --verbose...                 Verbose request logging to stderr (method, status, timing; tokens are never printed)
       --offline                    Offline mode: cloud commands fail fast with an offline message; local commands and `run --offline` still work
+      --live                       Record commands live in an interactive subshell instead of pasting steps
       --push                       After saving, offer to push to the cloud (when logged in)
   -h, --help                       Print help
 

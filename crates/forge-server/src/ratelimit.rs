@@ -29,7 +29,7 @@ impl RateLimit {
     pub fn per_minute(n: u32) -> Self {
         Self {
             limit: n,
-            window: Duration::from_secs(60),
+            window: Duration::from_mins(1),
         }
     }
 }
@@ -99,7 +99,12 @@ impl RateLimiter {
 
 /// The rate-limit key for a request: a hash of the Authorization
 /// header (never the raw token) or the client IP.
+#[cfg(test)]
 fn key_for(headers: &HeaderMap, addr: Option<SocketAddr>) -> String {
+    key_for_with_proxy(headers, addr, false)
+}
+
+fn key_for_with_proxy(headers: &HeaderMap, addr: Option<SocketAddr>, trust_proxy: bool) -> String {
     if let Some(auth) = headers.get(axum::http::header::AUTHORIZATION) {
         if let Ok(value) = auth.to_str() {
             let mut hasher = Sha256::new();
@@ -107,13 +112,14 @@ fn key_for(headers: &HeaderMap, addr: Option<SocketAddr>) -> String {
             return format!("auth:{:x}", hasher.finalize());
         }
     }
-    addr.map_or_else(|| "ip:unknown".to_string(), |a| format!("ip:{}", a.ip()))
+    let resolved = crate::auth::extract_client_ip(trust_proxy, addr, headers);
+    resolved.map_or_else(|| "ip:unknown".to_string(), |a| format!("ip:{}", a.ip()))
 }
 
 /// Axum middleware enforcing the limiter and adding
 /// `RateLimit-*` headers (and `Retry-After` on 429).
 pub async fn rate_limit_layer(
-    State(limiter): State<Arc<RateLimiter>>,
+    State((limiter, trust_proxy)): State<(Arc<RateLimiter>, bool)>,
     req: Request,
     next: Next,
 ) -> Response {
@@ -123,7 +129,7 @@ pub async fn rate_limit_layer(
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0);
-    let key = key_for(req.headers(), addr);
+    let key = key_for_with_proxy(req.headers(), addr, trust_proxy);
     let (allowed, remaining, retry_after) = limiter.check(&key);
     let limit = limiter.limit();
     if !allowed {

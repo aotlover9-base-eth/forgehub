@@ -760,12 +760,7 @@ impl Snippet {
             }
             validate_param(name, &spec.resolve())?;
         }
-        if self.env.len() > MAX_ENV_ENTRIES {
-            return Err(ForgeError::validation(format!(
-                "too many env entries ({}, max {MAX_ENV_ENTRIES})",
-                self.env.len()
-            )));
-        }
+        validate_env_map(&self.env, "workflow")?;
 
         match self.effective_mode() {
             Mode::Script => {
@@ -805,23 +800,78 @@ impl Snippet {
             }
         }
 
-        let total_steps = self.resolved_steps().len() + self.always_steps().len();
-        if total_steps > MAX_STEPS {
+        let branch_count = self
+            .resolved_steps()
+            .iter()
+            .chain(self.always_steps().iter())
+            .map(|s| s.commands().len().max(1))
+            .sum::<usize>();
+        if branch_count > MAX_STEPS {
             return Err(ForgeError::validation(format!(
-                "too many steps ({total_steps}, max {MAX_STEPS})"
+                "too many steps ({branch_count}, max {MAX_STEPS})"
             )));
         }
         if let Some(r) = &self.retry {
             validate_retry(&r.resolve(), "workflow retry")?;
         }
+        if let Some(par) = &self.parallel {
+            validate_parallel(par)?;
+        }
         for (i, spec) in self.steps.iter().chain(self.always.iter()).enumerate() {
-            validate_step(&spec.normalize(), i + 1)?;
+            validate_step(&spec.normalize(), i + 1, &self.env)?;
         }
         Ok(())
     }
 }
 
-fn validate_step(step: &Step, index: usize) -> Result<()> {
+fn validate_parallel(par: &[String]) -> Result<()> {
+    if par.is_empty() {
+        return Err(ForgeError::validation(
+            "top-level `parallel:` must not be empty",
+        ));
+    }
+    for (i, cmd) in par.iter().enumerate() {
+        if cmd.len() > MAX_COMMAND_BYTES {
+            return Err(ForgeError::validation(format!(
+                "parallel command {} is too long ({} bytes, max {MAX_COMMAND_BYTES})",
+                i + 1,
+                cmd.len()
+            )));
+        }
+        if cmd.trim().is_empty() {
+            return Err(ForgeError::validation(format!(
+                "parallel command {} is empty",
+                i + 1
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_env_map(env: &BTreeMap<String, String>, scope: &str) -> Result<()> {
+    if env.len() > MAX_ENV_ENTRIES {
+        return Err(ForgeError::validation(format!(
+            "{scope} has too many env entries ({}, max {MAX_ENV_ENTRIES})",
+            env.len()
+        )));
+    }
+    for (k, v) in env {
+        if !is_valid_variable_name(k) {
+            return Err(ForgeError::validation(format!(
+                "{scope} env key `{k}` is invalid (expected [A-Za-z_][A-Za-z0-9_]*, <= 64 chars)"
+            )));
+        }
+        if v.len() > 1024 {
+            return Err(ForgeError::validation(format!(
+                "{scope} env value for `{k}` is too long ({} bytes, max 1024)",
+                v.len()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_step(step: &Step, index: usize, workflow_env: &BTreeMap<String, String>) -> Result<()> {
     if step.command.is_none() && step.parallel.is_empty() {
         return Err(ForgeError::validation(format!(
             "step {index} has neither `command` nor `parallel`"
@@ -873,9 +923,15 @@ fn validate_step(step: &Step, index: usize) -> Result<()> {
             }
         }
     }
-    if step.env.len() > MAX_ENV_ENTRIES {
+    validate_env_map(&step.env, &format!("step {index}"))?;
+    let merged_env_count = workflow_env
+        .keys()
+        .chain(step.env.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    if merged_env_count > MAX_ENV_ENTRIES {
         return Err(ForgeError::validation(format!(
-            "step {index} has too many env entries (max {MAX_ENV_ENTRIES})"
+            "step {index} combined env entries exceed {MAX_ENV_ENTRIES}"
         )));
     }
     Ok(())

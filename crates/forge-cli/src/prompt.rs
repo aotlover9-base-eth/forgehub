@@ -105,7 +105,10 @@ fn read_secret_keys() -> Option<String> {
     use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
     let mut value = String::new();
     loop {
-        let Ok(Event::Key(key)) = read() else {
+        let Ok(event) = read() else {
+            return None;
+        };
+        let Event::Key(key) = event else {
             continue;
         };
         if key.kind == KeyEventKind::Release {
@@ -116,7 +119,7 @@ fn read_secret_keys() -> Option<String> {
             KeyCode::Backspace => {
                 value.pop();
             }
-            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char('c' | 'd') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 return None;
             }
             KeyCode::Esc => return None,

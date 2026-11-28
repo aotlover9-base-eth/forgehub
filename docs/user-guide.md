@@ -12,10 +12,12 @@ library. The format both speak is the *forge file*
 
 Sign up with a username (2–39 chars, lowercase letters,
 digits, hyphens), an email, and a password of 10+ characters.
-There is **no email verification and no password reset** in
-v0.1.0 - no mail is ever sent (see `docs/known-gaps.md`); if
-you lose your password on a self-hosted instance, the operator
-is your recovery path.
+Email addresses are not verified at signup, though self-serve
+password reset is available at `/forgot-password` (`POST
+/api/v1/auth/password-reset/request` emails a single-use 1-hour
+link when `FORGEHUB_SMTP_URL` is configured). Without outgoing
+mail configured on a self-hosted instance, the operator is your
+recovery path.
 
 Sessions last 7 days idle / 30 days absolute. **Settings →
 Security** lists every session (device hints included) and
@@ -63,7 +65,7 @@ Full reference: `docs/cli-reference.md`. The essentials:
 
 ```console
 fg init                     # create ~/.forgehub
-fg record <name>            # guided capture (or record a live session)
+fg record <name>            # stepwise paste builder (or --live for shell capture)
 fg <name>                   # run (shorthand for `fg run <name>`)
 fg list / show / search     # browse the library
 fg edit <name>              # $EDITOR, validated, rolled back if invalid
@@ -76,8 +78,8 @@ fg ui                       # terminal UI over Local · Mine · Explore
 ```
 
 Snippets may declare `{{variables}}`; you are prompted for
-values, or pass them: `fg deploy --env prod` style assignments
-are positional `name=value` arguments to `run`.
+values, or pass them as `name=value` arguments to `run` (for
+example: `fg deploy env=prod`).
 
 ### Cloud
 
@@ -129,5 +131,5 @@ only for a hash you already trusted.
 
 ## Migrating from Forgenesis
 
-`fg import --from-forgenesis <dir>` converts a Forgenesis
+`fg import <dir> --from-forgenesis` converts a Forgenesis
 library; see `docs/forgenesis-migration.md`.

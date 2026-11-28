@@ -26,6 +26,9 @@ the startup log shows the secret key only as set/unset + length.
 | `FORGEHUB_DEVICE_POLL_INTERVAL_SECS` | `5` | Minimum seconds between device-code polls |
 | `FORGEHUB_MAX_SNIPPETS_PER_USER` | `500` | Per-user snippet cap |
 | `FORGEHUB_MAX_VERSIONS_PER_SNIPPET` | `200` | Per-snippet version cap |
+| `FORGEHUB_TRUST_PROXY` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` only from loopback/private proxy peers (`docker-compose.yml` enables `true` behind Caddy) |
+| `FORGEHUB_GIST_API_BASE` | `https://api.github.com` | GitHub API base for Gist import (operator override; point unreachable to block outbound fetches) |
+| `FORGEHUB_GIT_SHA` | build SHA | Runtime build revision reported by `GET /api/v1/version` |
 | `RUST_LOG` | `forge_server=info` | Log filter (tracing EnvFilter syntax) |
 
 ## Development
@@ -34,21 +37,21 @@ the startup log shows the secret key only as set/unset + length.
 # Terminal 1 - API server (migrations run automatically at start)
 cargo run -p forge-server
 
-# Terminal 2 - web app with hot reload; Vite proxies /api to :8080
-cd web && npm install && npm run dev
+# Terminal 2 - web app with hot reload; Vite proxies /api, /s, /s-assets, /shared to :8080
+cd web && npm install --legacy-peer-deps && npm run dev
 ```
 
 Check it:
 
 ```sh
 curl localhost:8080/api/v1/health   # {"status":"ok","db":"ok"}
-curl localhost:8080/api/v1/version  # {"version":"0.1.0","git_sha":"dev"}
+curl localhost:8080/api/v1/version  # {"version":"0.1.6","git_sha":"dev"}
 ```
 
 ## Production (single binary + static web)
 
 ```sh
-cd web && npm ci && npm run build && cd ..
+cd web && npm ci --legacy-peer-deps && npm run build && cd ..
 cargo build --release -p forge-server
 FORGEHUB_ENV=prod \
 FORGEHUB_SECRET_KEY="$(head -c 48 /dev/urandom | base64)" \

@@ -79,14 +79,30 @@ export function usePasswordResetConfirm() {
   });
 }
 
+async function fetchAllCursor<T extends { next_cursor: string | null }>(
+  fetchPage: (cursor: string | null) => Promise<T>,
+): Promise<T[]> {
+  const pages: T[] = [];
+  let cursor: string | null = null;
+  const seen = new Set<string>();
+  for (let i = 0; i < 20; i += 1) {
+    const page = await fetchPage(cursor);
+    pages.push(page);
+    if (!page.next_cursor || seen.has(page.next_cursor)) break;
+    seen.add(page.next_cursor);
+    cursor = page.next_cursor;
+  }
+  return pages;
+}
+
 export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, void>({
     mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
     onSettled: () => {
       setCsrfToken(null);
+      queryClient.clear();
       queryClient.setQueryData(['me'], null);
-      queryClient.removeQueries({ queryKey: ['my-snippets'] });
     },
   });
 }
@@ -94,10 +110,17 @@ export function useLogout() {
 export function useMySnippets(filter: VisibilityFilter, sort: SnippetSort) {
   return useQuery<SnippetPage>({
     queryKey: ['my-snippets', filter, sort],
-    queryFn: () => {
-      const params = new URLSearchParams({ sort, limit: '100' });
-      if (filter !== 'all') params.set('visibility', filter);
-      return api<SnippetPage>(`/me/snippets?${params.toString()}`);
+    queryFn: async () => {
+      const pages = await fetchAllCursor<SnippetPage>((cursor) => {
+        const params = new URLSearchParams({ sort, limit: '100' });
+        if (filter !== 'all') params.set('visibility', filter);
+        if (cursor) params.set('cursor', cursor);
+        return api<SnippetPage>(`/me/snippets?${params.toString()}`);
+      });
+      return {
+        snippets: pages.flatMap((p) => p.snippets),
+        next_cursor: pages[pages.length - 1]?.next_cursor ?? null,
+      };
     },
   });
 }
@@ -155,7 +178,18 @@ export function useVersions(owner: string, name: string, enabled: boolean) {
     queryKey: ['versions', owner, name],
     enabled,
     retry: false,
-    queryFn: () => api<{ versions: VersionSummary[] }>(`${snippetPath(owner, name)}/versions`),
+    queryFn: async () => {
+      const pages = await fetchAllCursor<{ versions: VersionSummary[]; next_cursor: string | null }>(
+        async (cursor) => {
+          const qs = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100';
+          const page = await api<{ versions: VersionSummary[]; next_cursor?: string | null }>(
+            `${snippetPath(owner, name)}/versions${qs}`,
+          );
+          return { versions: page.versions, next_cursor: page.next_cursor ?? null };
+        },
+      );
+      return { versions: pages.flatMap((p) => p.versions) };
+    },
   });
 }
 
@@ -202,12 +236,12 @@ export function useValidate() {
 export function useNameAvailability(username: string | undefined, name: string, enabled: boolean) {
   return useQuery<'taken' | 'free'>({
     queryKey: ['name-availability', username, name],
-    enabled: enabled && !!username && name.length >= 2,
+    enabled: enabled && !!username && name.length >= 1,
     retry: false,
     queryFn: async () => {
       try {
-        await api<Snippet>(snippetPath(username!, name));
-        return 'taken';
+        const s = await api<Snippet>(snippetPath(username!, name));
+        return s.name === name ? 'taken' : 'free';
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return 'free';
         throw error;
@@ -239,6 +273,8 @@ export function useUpdateSnippet() {
       }),
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['snippet', vars.owner, vars.name] });
+      queryClient.invalidateQueries({ queryKey: ['versions', vars.owner, vars.name] });
+      queryClient.invalidateQueries({ queryKey: ['diff', vars.owner, vars.name] });
       queryClient.invalidateQueries({ queryKey: ['my-snippets'] });
     },
   });
@@ -288,6 +324,8 @@ export function usePatchSnippet() {
       api<Snippet>(snippetPath(owner, name), { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['snippet', vars.owner, vars.name] });
+      queryClient.invalidateQueries({ queryKey: ['versions', vars.owner, vars.name] });
+      queryClient.invalidateQueries({ queryKey: ['diff', vars.owner, vars.name] });
       queryClient.invalidateQueries({ queryKey: ['my-snippets'] });
     },
   });
@@ -377,8 +415,17 @@ export function useProfileSnippets(username: string) {
   return useQuery<SnippetPage>({
     queryKey: ['profile-snippets', username],
     retry: false,
-    queryFn: () =>
-      api<SnippetPage>(`/users/${encodeURIComponent(username)}/snippets?limit=100&sort=updated`),
+    queryFn: async () => {
+      const pages = await fetchAllCursor<SnippetPage>((cursor) => {
+        const params = new URLSearchParams({ sort: 'updated', limit: '100' });
+        if (cursor) params.set('cursor', cursor);
+        return api<SnippetPage>(`/users/${encodeURIComponent(username)}/snippets?${params.toString()}`);
+      });
+      return {
+        snippets: pages.flatMap((p) => p.snippets),
+        next_cursor: pages[pages.length - 1]?.next_cursor ?? null,
+      };
+    },
   });
 }
 
@@ -434,9 +481,20 @@ export function useActivity(limit = 50) {
 
 export function useRevokeSession() {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: (ref) => api<void>(`/me/sessions/${encodeURIComponent(ref)}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+  return useMutation<void, ApiError, { ref: string; current?: boolean } | string>({
+    mutationFn: (arg) => {
+      const ref = typeof arg === 'string' ? arg : arg.ref;
+      return api<void>(`/me/sessions/${encodeURIComponent(ref)}`, { method: 'DELETE' });
+    },
+    onSuccess: (_data, arg) => {
+      if (typeof arg !== 'string' && arg.current) {
+        setCsrfToken(null);
+        queryClient.clear();
+        queryClient.setQueryData(['me'], null);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      }
+    },
   });
 }
 
@@ -446,6 +504,7 @@ export function useLogoutAll() {
     mutationFn: () => api<void>('/auth/logout-all', { method: 'POST' }),
     onSettled: () => {
       setCsrfToken(null);
+      queryClient.clear();
       queryClient.setQueryData(['me'], null);
     },
   });
@@ -455,8 +514,9 @@ export function useDeleteAccount() {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, { username: string; password: string }>({
     mutationFn: (body) => api<void>('/me', { method: 'DELETE', body: JSON.stringify(body) }),
-    onSettled: () => {
+    onSuccess: () => {
       setCsrfToken(null);
+      queryClient.clear();
       queryClient.setQueryData(['me'], null);
     },
   });

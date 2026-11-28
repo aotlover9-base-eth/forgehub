@@ -6,7 +6,7 @@
 # the AUR git remote. This is a -bin package: it repackages
 # the official release tarball (which install.sh also uses).
 pkgname=forgehub-bin
-pkgver=0.1.0
+pkgver=0.1.6
 pkgrel=1
 pkgdesc="Cloud home for shell command snippets (CLI: forgehub / fg)"
 arch=('x86_64' 'aarch64')

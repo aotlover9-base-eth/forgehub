@@ -230,12 +230,9 @@
   --md-ref-typeface-plain: 'Roboto Flex', system-ui, sans-serif;
 }
 
-/* Dark scheme: the ONLY scheme the product ships. index.html
-   pins data-theme="dark" on <html>; there is no light scheme
-   and no theme switch (the Observe design is dark-only). The
-   shell also carries .observe-app, which re-points these
-   roles to the monochrome glass palette at the end of this
-   file. */
+/* Dark scheme: explicit choice wins; otherwise follow the OS
+   unless the user picked light. The theme module sets
+   data-theme on <html> before first paint. */
 :root[data-theme='dark'],
 .observe-app {
   color-scheme: dark;

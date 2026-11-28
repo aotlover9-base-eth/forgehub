@@ -13,7 +13,55 @@ pub fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn check_control_chars(text: &str) -> Result<()> {
+/// Reject YAML anchors, aliases, merge keys, directives and tags (spec §10).
+/// Checks YAML-structural lines (skipping indented block-scalar bodies under
+/// `script: |` / `script: >` so shell syntax like `<< :EOF` or `!!` works)
+/// before `serde_yaml` ever parses or expands aliases.
+pub(crate) fn check_yaml_safety(text: &str) -> Result<()> {
+    use std::sync::OnceLock;
+    fn patterns() -> &'static regex::Regex {
+        static RE: OnceLock<regex::Regex> = OnceLock::new();
+        RE.get_or_init(|| {
+            regex::Regex::new(
+                r"(^%(?:YAML|TAG)\b)|((?:[:,\[\{]\s*|-\s+)&[^\s,\[\]\{\}]+)|(^\s*&[^\s,\[\]\{\}]+)|((?:[:,\[\{]\s*|-\s+)\*[^\s,\[\]\{\}]+)|(^\s*\*[^\s,\[\]\{\}]+)|(<<\s*:)|(!![A-Za-z!])",
+            )
+            .expect("static regex compiles")
+        })
+    }
+    fn block_scalar_re() -> &'static regex::Regex {
+        static RE: OnceLock<regex::Regex> = OnceLock::new();
+        RE.get_or_init(|| {
+            regex::Regex::new(r"^(\s*)(?:script|command|shell)\s*:\s*[|>][+-]?\d*\s*$")
+                .expect("static regex compiles")
+        })
+    }
+
+    let mut block_indent: Option<usize> = None;
+    for (idx, line) in text.lines().enumerate() {
+        let indent = line.bytes().take_while(|&b| b == b' ').count();
+        if let Some(base) = block_indent {
+            if line.trim().is_empty() || indent > base {
+                continue;
+            }
+            block_indent = None;
+        }
+        if patterns().is_match(line) {
+            return Err(ForgeError::Parse {
+                message:
+                    "YAML anchors, aliases, merge keys, directives and tags are not allowed in a forge file"
+                        .into(),
+                line: idx + 1,
+                column: 0,
+            });
+        }
+        if let Some(cap) = block_scalar_re().captures(line) {
+            block_indent = Some(cap[1].len());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn check_control_chars(text: &str) -> Result<()> {
     for (idx, ch) in text.char_indices() {
         if (ch.is_control() && ch != '\n' && ch != '\t') || ch == '\u{7f}' {
             let line = text[..idx].matches('\n').count() + 1;
@@ -30,33 +78,6 @@ fn check_control_chars(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Reject YAML anchors, aliases, merge keys and tags (spec §10).
-/// This is a structural-position heuristic; expansion is additionally
-/// bounded by the post-parse limits in validation (steps, depth, size),
-/// so a missed anchor cannot expand beyond them.
-fn check_yaml_safety(text: &str) -> Result<()> {
-    use std::sync::OnceLock;
-    fn patterns() -> &'static regex::Regex {
-        static RE: OnceLock<regex::Regex> = OnceLock::new();
-        RE.get_or_init(|| {
-            regex::Regex::new(
-                r"(?m)(:\s+&[A-Za-z0-9_-]+([ \t]|$))|(-\s+&[A-Za-z0-9_-]+([ \t]|$))|(:\s+\*[A-Za-z0-9_-]+[ \t]*$)|(-\s+\*[A-Za-z0-9_-]+[ \t]*$)|(<<\s*:)|(!![A-Za-z])",
-            )
-            .expect("static regex compiles")
-        })
-    }
-    if let Some(m) = patterns().find(text) {
-        let line = text[..m.start()].matches('\n').count() + 1;
-        return Err(ForgeError::Parse {
-            message: "YAML anchors, aliases, merge keys and tags are not allowed in a forge file"
-                .into(),
-            line,
-            column: 0,
-        });
-    }
-    Ok(())
-}
-
 fn yaml_depth(value: &serde_yaml::Value) -> usize {
     match value {
         serde_yaml::Value::Sequence(items) => 1 + items.iter().map(yaml_depth).max().unwrap_or(0),
@@ -66,7 +87,7 @@ fn yaml_depth(value: &serde_yaml::Value) -> usize {
     }
 }
 
-fn check_depth_and_tags(text: &str) -> Result<()> {
+pub(crate) fn check_depth_and_tags(text: &str) -> Result<()> {
     // A second, structural pass: catches nesting depth and tagged values
     // regardless of the target struct's shape. A document that fails this
     // pass with a *syntax* error is left for the real parse to report.
@@ -286,5 +307,15 @@ mod tests {
     #[test]
     fn empty_document_rejected() {
         assert!(Snippet::from_yaml("").is_err());
+    }
+
+    #[test]
+    fn flow_anchors_and_directives_rejected_while_script_heredoc_allowed() {
+        assert!(Snippet::from_yaml("name: demo\nsteps: [&a echo hi, *a]\n").is_err());
+        assert!(Snippet::from_yaml("%YAML 1.2\n---\nname: demo\nsteps: [echo hi]\n").is_err());
+        assert!(
+            Snippet::from_yaml("name: demo\nmode: script\nscript: |\n  cat << :EOF\n  hi\n")
+                .is_ok()
+        );
     }
 }

@@ -5,6 +5,13 @@ import { ApiError } from '../api/client';
 import { m } from '../i18n/messages';
 import { useLogin } from '../api/hooks';
 
+function safeReturnTarget(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+    return '/home';
+  }
+  return raw;
+}
+
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +30,7 @@ export default function LoginPage() {
       {
         onSuccess: () => {
           toast({ message: m.auth.loginWelcomeToast });
-          navigate(params.get('return') || '/home', { replace: true });
+          navigate(safeReturnTarget(params.get('return')), { replace: true });
         },
         onError: (error) => {
           // Login failures are generic by design (no account

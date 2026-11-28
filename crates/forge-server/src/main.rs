@@ -63,15 +63,23 @@ async fn purge_retention(state: &AppState) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let config = Config::from_env()?;
     // `forge-server admin <command>` runs one moderation command
     // against the database and exits (Step 10; no admin web UI).
+    // Branch before full server Config::from_env so offline admin
+    // runs work with only FORGEHUB_DATABASE_URL (and run migrations
+    // first so fresh DBs have the tables admin queries).
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("admin") {
-        let pool = forge_server::db::connect(&config.database_url).await?;
+        let database_url = std::env::var("FORGEHUB_DATABASE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "sqlite://forgehub.db".to_string());
+        let pool = forge_server::db::connect(&database_url).await?;
+        forge_server::db::migrate(&pool).await?;
         let repos = Repos::sqlite(pool);
         return forge_server::admin::run(&repos, &args[1..]).await;
     }
+    let config = Config::from_env()?;
     init_tracing(config.env);
     tracing::info!(
         "{} server starting: {}",

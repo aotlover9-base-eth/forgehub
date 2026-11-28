@@ -88,6 +88,53 @@ fn init_creates_home_and_is_idempotent() {
 }
 
 #[test]
+fn stepwise_record_paste_then_run_and_commands() {
+    let h = Harness::new("stepwise-record");
+    h.fg(&["init"]);
+    let out = h.fg_env(
+        &[
+            "record",
+            "stepwise-demo",
+            "--description",
+            "pasted steps",
+            "--tags",
+            "ops,fast",
+        ],
+        &[],
+        "echo step-one\necho step-bad\n:undo\necho step-two\n\n",
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
+    assert!(Harness::stdout(&out).contains("Saved `stepwise-demo` (2 steps)"));
+
+    let out = h.fg(&["show", "stepwise-demo"]);
+    let shown = Harness::stdout(&out);
+    assert!(shown.contains("echo step-one"), "{shown}");
+    assert!(!shown.contains("echo step-bad"), "{shown}");
+    assert!(shown.contains("echo step-two"), "{shown}");
+
+    let out = h.fg(&["run", "stepwise-demo", "-y"]);
+    assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
+    let stdout = Harness::stdout(&out);
+    assert!(
+        stdout.contains("step-one") && stdout.contains("step-two"),
+        "{stdout}"
+    );
+
+    // Cancel aborts with exit 2 and saves nothing.
+    let out = h.fg_env(&["record", "cancelled"], &[], "echo hi\n:cancel\n");
+    assert_eq!(out.status.code(), Some(2), "{}", Harness::stderr(&out));
+    assert!(!h.home.join("snippets/cancelled.yaml").exists());
+
+    // --json emits a single valid JSON object.
+    let out = h.fg_env(&["--json", "record", "json-demo"], &[], "echo json-step\n");
+    assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
+    let parsed: serde_json::Value = serde_json::from_str(&Harness::stdout(&out)).unwrap();
+    assert_eq!(parsed["name"], "json-demo");
+    assert_eq!(parsed["steps"], 1);
+    assert_eq!(parsed["mode"], "steps");
+}
+
+#[test]
 fn record_with_fake_shell_then_run() {
     let h = Harness::new("record");
     h.fg(&["init"]);
@@ -107,6 +154,7 @@ fn record_with_fake_shell_then_run() {
         &[
             "record",
             "demo",
+            "--live",
             "--description",
             "demo snippet",
             "--tags",
@@ -116,7 +164,7 @@ fn record_with_fake_shell_then_run() {
         "",
     );
     assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
-    assert!(Harness::stdout(&out).contains("Saved `demo` (2 commands)"));
+    assert!(Harness::stdout(&out).contains("Saved `demo` (2 steps)"));
 
     let out = h.fg(&["list"]);
     assert!(Harness::stdout(&out).contains("demo (2 commands)"));
@@ -148,6 +196,9 @@ fn record_with_fake_shell_then_run() {
     // Shorthand: fg demo -y
     let out = h.fg(&["demo", "-y"]);
     assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
+    // Leading global flag shorthand: fg -y demo
+    let out = h.fg(&["-y", "demo"]);
+    assert_eq!(out.status.code(), Some(0), "{}", Harness::stderr(&out));
 }
 
 #[test]
@@ -169,13 +220,23 @@ fn record_refuses_secret_without_tty() {
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let out = h.fg_env(
-        &["record", "leaky"],
+        &["record", "leaky", "--live"],
         &[("SHELL", fake.to_str().unwrap())],
         "",
     );
     assert_eq!(out.status.code(), Some(2), "{}", Harness::stderr(&out));
     assert!(!h.home.join("snippets/leaky.yaml").exists());
     // The refusal must not print the secret value anywhere.
+    assert!(!Harness::stderr(&out).contains("Zx9Qw8Er5Ty2"));
+
+    // Stepwise mode also refuses secrets without TTY.
+    let out = h.fg_env(
+        &["record", "leaky-stepwise"],
+        &[],
+        &format!("export TOKEN={}\n", "Zx9Qw8Er5Ty2"),
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", Harness::stderr(&out));
+    assert!(!h.home.join("snippets/leaky-stepwise.yaml").exists());
     assert!(!Harness::stderr(&out).contains("Zx9Qw8Er5Ty2"));
 }
 

@@ -86,6 +86,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const message = body?.error?.message ?? `Request failed (${response.status})`;
     throw new ApiError(response.status, code, message, parseRetryAfter(response));
   }
+  if (text.trim().length > 0 && parsed === null) {
+    throw new ApiError(response.status, 'invalid_json', 'Unexpected non-JSON response');
+  }
   return parsed as T;
 }
 

@@ -1,5 +1,5 @@
 import { m } from '../../i18n/messages';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon, IconButton } from './core';
 
 /**
@@ -141,23 +141,26 @@ export function Menu({
   buttonIcon = 'more_vert',
   items,
   onSelect,
+  disabled,
 }: {
   buttonLabel: string;
   buttonIcon?: string;
   items: { id: string; label: string; icon?: string }[];
   onSelect: (id: string) => void;
+  disabled?: boolean;
 }) {
   const anchorId = useId();
   const menuRef = useRef<HTMLElement & { open: boolean }>(null);
   const [open, setOpen] = useState(false);
   const toggle = () => {
+    if (disabled) return;
     const next = !open;
     setOpen(next);
     if (menuRef.current) menuRef.current.open = next;
   };
   return (
     <span style={{ position: 'relative', display: 'inline-block' }}>
-      <md-icon-button id={anchorId} aria-label={buttonLabel} title={buttonLabel} onClick={toggle}>
+      <md-icon-button id={anchorId} aria-label={buttonLabel} title={buttonLabel} onClick={toggle} disabled={disabled}>
         <Icon name={buttonIcon} />
       </md-icon-button>
       <md-menu
@@ -337,5 +340,37 @@ export function SegmentedControl<T extends string>({
         </md-outlined-segmented-button>
       ))}
     </md-outlined-segmented-button-set>
+  );
+}
+
+/**
+ * Controlled filter chip wrapper over @material/web md-filter-chip:
+ * synchronizes DOM `.selected` so clicks never desync React state
+ * from the Lit custom element's internal toggle.
+ */
+export function FilterChip({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const ref = useRef<HTMLElement & { selected: boolean }>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.selected = selected;
+  }, [selected]);
+  return (
+    <md-filter-chip
+      ref={ref as never}
+      label={label}
+      selected={selected || undefined}
+      onClick={(e) => {
+        const el = e.currentTarget as HTMLElement & { selected: boolean };
+        el.selected = selected;
+        onClick();
+      }}
+    />
   );
 }

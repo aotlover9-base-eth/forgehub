@@ -81,7 +81,7 @@ impl AppState {
     #[must_use]
     pub fn should_count_pull(&self, ip_hash: &str, snippet_id: i64) -> bool {
         let now = std::time::Instant::now();
-        let window = Duration::from_secs(3600);
+        let window = Duration::from_hours(1);
         let mut map = self
             .pull_dedup
             .lock()

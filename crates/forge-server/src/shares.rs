@@ -91,10 +91,11 @@ async fn create_share_link(
         ));
     }
     let row = resolve_own_collection(&state, &ctx, &owner, &name).await?;
+    let now = now_iso();
     let active = state
         .repos
         .collections
-        .active_share_link_count(row.id)
+        .active_share_link_count(row.id, &now)
         .await?;
     if active >= MAX_ACTIVE_LINKS_PER_COLLECTION {
         return Err(ApiError::new(
@@ -104,7 +105,6 @@ async fn create_share_link(
         ));
     }
     let (plaintext, prefix, hash) = generate_share_token();
-    let now = now_iso();
     let expires = fmt_ts(chrono::Utc::now() + chrono::Duration::days(days));
     let link = state
         .repos

@@ -36,6 +36,9 @@ export function Button({
   type,
   icon,
   href,
+  target,
+  rel,
+  ariaLabel,
 }: {
   variant?: ButtonVariant;
   children: ReactNode;
@@ -44,6 +47,9 @@ export function Button({
   type?: 'submit' | 'button';
   icon?: string;
   href?: string;
+  target?: string;
+  rel?: string;
+  ariaLabel?: string;
 }) {
   const inner = (
     <>
@@ -55,7 +61,15 @@ export function Button({
       {children}
     </>
   );
-  const common = { disabled, onClick, href };
+  const common = {
+    disabled,
+    onClick,
+    href,
+    target,
+    rel,
+    'aria-label': ariaLabel,
+    type: href ? undefined : type,
+  };
   switch (variant) {
     case 'tonal':
       return <md-filled-tonal-button {...common}>{inner}</md-filled-tonal-button>;
@@ -64,11 +78,7 @@ export function Button({
     case 'text':
       return <md-text-button {...common}>{inner}</md-text-button>;
     default:
-      return (
-        <md-filled-button {...common} type={type}>
-          {inner}
-        </md-filled-button>
-      );
+      return <md-filled-button {...common}>{inner}</md-filled-button>;
   }
 }
 

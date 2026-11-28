@@ -69,9 +69,9 @@ pub fn cmd_init(store: &Store, json: bool) -> Result<i32> {
     Ok(0)
 }
 
-/// `fg record` - capture a shell session and save it as a snippet.
-/// Record a session; also returns the saved snippet's name
-/// (Step 12's `record --push` hook needs it).
+/// `fg record` - create a snippet step-by-step by pasting commands
+/// (default), or capture a live shell session (`live = true`).
+#[allow(clippy::too_many_arguments)]
 pub fn cmd_record_inner(
     store: &Store,
     stdin: &mut impl BufRead,
@@ -79,23 +79,20 @@ pub fn cmd_record_inner(
     description: Option<&str>,
     tags: &[String],
     force: bool,
+    live: bool,
+    json: bool,
 ) -> Result<(i32, Option<String>)> {
-    let config = store.load_config()?;
-    let shell = config
-        .default_shell
-        .clone()
-        .or_else(|| std::env::var("SHELL").ok())
-        .unwrap_or_else(|| "bash".to_string());
-    let commands = record::capture_session(store, &shell)?;
-    if commands.is_empty() {
-        eprintln!("forgehub: nothing was recorded; no snippet saved");
-        return Ok((1, None));
-    }
     let is_tty = crate::prompt::stdin_is_tty();
-    let commands = record::scan_and_maybe_redact(&commands, stdin, is_tty)?;
-    let name = match name {
-        Some(n) => n,
-        None => match crate::prompt::ask_line(stdin, "Name for this snippet:") {
+    let name = if let Some(n) = name {
+        n
+    } else {
+        if !is_tty {
+            return Err(CliError::failure(
+                "forgehub: recording discarded\n  what: no snippet name was given\n  why: a snippet needs a name\n  fix: run `fg record <name>`",
+            )
+            .into());
+        }
+        match crate::prompt::ask_line(stdin, "Name for this snippet:") {
             Some(n) if !n.is_empty() => n,
             _ => {
                 return Err(CliError::failure(
@@ -103,7 +100,7 @@ pub fn cmd_record_inner(
                 )
                 .into());
             }
-        },
+        }
     };
     forge_core::names::validate_snippet_name(&name)?;
     if store.exists(&name) && !force {
@@ -113,14 +110,61 @@ pub fn cmd_record_inner(
         .into());
     }
     let tags = forge_core::names::normalize_tags(tags)?;
-    let snippet = record::build_snippet(&name, description.unwrap_or_default(), &tags, &commands);
+    let desc = description.unwrap_or_default();
+    if desc.chars().count() > forge_core::model::MAX_DESCRIPTION_CHARS {
+        return Err(CliError::failure(format!(
+            "forgehub: description is too long ({} chars, max {})",
+            desc.chars().count(),
+            forge_core::model::MAX_DESCRIPTION_CHARS
+        ))
+        .into());
+    }
+    if desc.contains('\n') {
+        return Err(CliError::failure("forgehub: description must be a single line").into());
+    }
+
+    let commands = if live {
+        let config = store.load_config()?;
+        let shell = config
+            .default_shell
+            .clone()
+            .or_else(|| std::env::var("SHELL").ok())
+            .unwrap_or_else(|| "bash".to_string());
+        record::capture_session(store, &shell)?
+    } else {
+        record::capture_stepwise(&name, stdin, is_tty)?
+    };
+    if commands.is_empty() {
+        eprintln!("forgehub: nothing was recorded; no snippet saved");
+        return Ok((1, None));
+    }
+    let commands = record::scan_and_maybe_redact(&commands, stdin, is_tty)?;
+    let snippet = record::build_snippet(&name, desc, &tags, &commands);
     snippet.validate()?;
+    let warnings = forge_core::lint::lint_snippet(&snippet);
     let path = store.save(&snippet)?;
-    println!(
-        "Saved `{name}` ({} commands) to {}",
-        commands.len(),
-        path.display()
-    );
+    let hash = forge_core::hash::content_hash(&snippet);
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "name": snippet.name,
+                "steps": commands.len(),
+                "mode": "steps",
+                "hash": hash,
+                "path": path.display().to_string(),
+            })
+        );
+    } else {
+        println!(
+            "Saved `{name}` ({} steps) to {}",
+            commands.len(),
+            path.display()
+        );
+        for w in warnings {
+            eprintln!("  warning: step {}: {}", w.line, w.kind.message());
+        }
+    }
     Ok((0, Some(name)))
 }
 
@@ -334,9 +378,9 @@ pub fn cmd_run(store: &Store, stdin: &mut impl BufRead, args: &RunArgs) -> Resul
         }
     };
     let cli_values = forge_core::vars::parse_assignments(&args.assignments)?;
-    let values = resolve_or_prompt(&snippet, &cli_values, stdin, crate::prompt::stdin_is_tty())?;
     let hash = forge_core::hash::content_hash(&snippet);
     if args.dry_run {
+        let values = resolve_known_for_dry_run(&snippet, &cli_values)?;
         if args.json {
             println!(
                 "{}",
@@ -354,6 +398,7 @@ pub fn cmd_run(store: &Store, stdin: &mut impl BufRead, args: &RunArgs) -> Resul
         }
         return Ok(0);
     }
+    let values = resolve_or_prompt(&snippet, &cli_values, stdin, crate::prompt::stdin_is_tty())?;
     if !args.yes {
         let config = store.load_config()?;
         if config.confirm_before_run {
@@ -452,15 +497,25 @@ fn prompt_for_value(snippet: &Snippet, name: &str, stdin: &mut impl BufRead) -> 
         }
         "choice" => prompt_choice(stdin, name, &param),
         "number" => prompt_number(stdin, &question),
-        "yesno" => Some(
-            if crate::prompt::ask_yes_no(stdin, &question) {
+        "yesno" => prompt_yesno(stdin, &question),
+        _ => crate::prompt::ask_line(stdin, &question).filter(|a| !a.is_empty()),
+    }
+}
+
+fn prompt_yesno(stdin: &mut impl BufRead, question: &str) -> Option<String> {
+    eprint!("{question} [y/N] ");
+    let _ = std::io::Write::flush(&mut std::io::stderr());
+    let mut line = String::new();
+    match stdin.read_line(&mut line) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(
+            if matches!(line.trim().to_lowercase().as_str(), "y" | "yes") {
                 "yes"
             } else {
                 "no"
             }
             .to_string(),
         ),
-        _ => crate::prompt::ask_line(stdin, &question).filter(|a| !a.is_empty()),
     }
 }
 
@@ -505,6 +560,29 @@ fn prompt_number(stdin: &mut impl BufRead, question: &str) -> Option<String> {
         eprintln!("  that is not a number - try again");
     }
     None
+}
+
+/// Resolve known variables for `--dry-run` without prompting interactively.
+/// Validates supplied/default values against declared parameter types,
+/// leaving any missing placeholders unexpanded.
+pub fn resolve_known_for_dry_run(
+    snippet: &Snippet,
+    cli_values: &std::collections::BTreeMap<String, String>,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    match forge_core::vars::resolve(snippet, cli_values) {
+        Ok(v) => Ok(v),
+        Err(forge_core::ForgeError::MissingVariables(_)) => {
+            let mut merged = forge_core::vars::builtins();
+            for (name, spec) in &snippet.variables {
+                if let Some(d) = spec.resolve().default {
+                    merged.insert(name.clone(), d);
+                }
+            }
+            merged.extend(cli_values.clone());
+            Ok(merged)
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub fn resolve_or_prompt(
@@ -609,7 +687,11 @@ pub fn parse_since(text: Option<&str>) -> Result<Option<std::time::Duration>, Cl
         Some('w') => 604_800,
         _ => return Err(err()),
     };
-    let num: u64 = text[..text.len() - 1].parse().map_err(|_| err())?;
+    let num_str = &text[..text.len() - 1];
+    if num_str.is_empty() || !num_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(err());
+    }
+    let num: u64 = num_str.parse().map_err(|_| err())?;
     let secs = num.checked_mul(unit_secs).ok_or_else(err)?;
     if secs > 100 * 365 * 86_400 {
         return Err(err());
@@ -620,7 +702,8 @@ pub fn parse_since(text: Option<&str>) -> Result<Option<std::time::Duration>, Cl
 /// Apply a [`ListQuery`]'s filters and sort to a snippet list.
 fn apply_list_query(store: &Store, mut snippets: Vec<Snippet>, query: &ListQuery) -> Vec<Snippet> {
     if let Some(tag) = &query.tag {
-        snippets.retain(|s| s.tags.iter().any(|x| x == tag));
+        let want = tag.to_lowercase();
+        snippets.retain(|s| s.tags.iter().any(|x| x.eq_ignore_ascii_case(&want)));
     }
     if let Some(vis) = &query.visibility {
         snippets.retain(|s| {
@@ -630,8 +713,9 @@ fn apply_list_query(store: &Store, mut snippets: Vec<Snippet>, query: &ListQuery
         });
     }
     if let Some(since) = query.since {
-        let cutoff = std::time::SystemTime::now() - since;
-        snippets.retain(|s| store.modified(&s.name).is_some_and(|m| m >= cutoff));
+        if let Some(cutoff) = std::time::SystemTime::now().checked_sub(since) {
+            snippets.retain(|s| store.modified(&s.name).is_some_and(|m| m >= cutoff));
+        }
     }
     match query.sort {
         Some(SortKey::Name) => snippets.sort_by_key(|s| s.name.clone()),
@@ -725,8 +809,8 @@ pub fn cmd_list(store: &Store, query: &ListQuery, json: bool) -> i32 {
 }
 
 /// The ordered command strings a snippet would run (spec-cli §3,
-/// `show`): steps mode flattens the resolved steps; script mode is
-/// the body as a single entry.
+/// `show`): steps mode flattens the resolved steps plus `always` steps;
+/// script mode returns the body lines.
 #[must_use]
 pub fn show_commands(snippet: &Snippet) -> Vec<String> {
     match snippet.effective_mode() {
@@ -740,6 +824,7 @@ pub fn show_commands(snippet: &Snippet) -> Vec<String> {
         Mode::Steps => snippet
             .resolved_steps()
             .iter()
+            .chain(snippet.always_steps().iter())
             .flat_map(|s| s.commands())
             .map(ToString::to_string)
             .collect(),
@@ -1008,6 +1093,10 @@ pub fn cmd_rename(store: &Store, old: &str, new: &str, json: bool) -> Result<i32
     let mut snippet = store.load(old)?;
     snippet.name = new.to_string();
     store.save(&snippet)?;
+    if let Some(meta) = store.read_meta(old) {
+        let _ = store.write_meta(new, &meta);
+    }
+    store.remove_meta(old);
     store.delete(old)?;
     if json {
         println!("{}", serde_json::json!({"renamed_from": old, "name": new}));
@@ -1043,6 +1132,7 @@ pub fn cmd_delete(
         }
     }
     store.delete(name)?;
+    store.remove_meta(name);
     if json {
         println!("{}", serde_json::json!({"deleted": name}));
     } else {
@@ -1067,8 +1157,11 @@ fn resolve_editor(store: &Store) -> Result<String> {
 
 /// Run an editor on a file; a non-zero editor exit is an error.
 fn run_editor(editor: &str, path: &std::path::Path) -> Result<()> {
-    let status = std::process::Command::new(editor)
-        .arg(path)
+    let mut parts = editor.split_whitespace();
+    let prog = parts.next().unwrap_or(editor);
+    let mut cmd = std::process::Command::new(prog);
+    cmd.args(parts).arg(path);
+    let status = cmd
         .status()
         .with_context(|| format!("running editor `{editor}`"))?;
     if !status.success() {
@@ -1116,7 +1209,13 @@ fn validate_new(bytes: &[u8], name: &str) -> Result<Snippet, String> {
 /// template and open it in the editor (Peak B5). Validation
 /// errors loop back into the editor instead of losing the work;
 /// without a terminal the file is kept and the error reported.
-pub fn cmd_new(store: &Store, stdin: &mut impl BufRead, name: &str, script: bool) -> Result<i32> {
+pub fn cmd_new(
+    store: &Store,
+    stdin: &mut impl BufRead,
+    name: &str,
+    script: bool,
+    json: bool,
+) -> Result<i32> {
     let path = store.path_for(name)?;
     if path.exists() {
         return Err(CliError::failure(format!(
@@ -1124,33 +1223,50 @@ pub fn cmd_new(store: &Store, stdin: &mut impl BufRead, name: &str, script: bool
         ))
         .into());
     }
-    std::fs::write(&path, new_template(name, script))
-        .with_context(|| format!("writing {}", path.display()))?;
+    store.ensure_dirs()?;
+    let draft = store
+        .tmp_dir()
+        .join(format!(".new-{name}-{}.yaml", std::process::id()));
+    std::fs::write(&draft, new_template(name, script))
+        .with_context(|| format!("writing {}", draft.display()))?;
     let editor = resolve_editor(store)?;
     loop {
-        if let Err(e) = run_editor(&editor, &path) {
-            eprintln!("forgehub: the template was kept at {}", path.display());
+        if let Err(e) = run_editor(&editor, &draft) {
+            eprintln!("forgehub: the draft was kept at {}", draft.display());
             return Err(e);
         }
-        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        let bytes =
+            std::fs::read(&draft).with_context(|| format!("reading {}", draft.display()))?;
         match validate_new(&bytes, name) {
-            Ok(_) => {
-                println!("Created `{name}`.");
+            Ok(snippet) => {
+                let saved_path = store.save(&snippet)?;
+                let _ = std::fs::remove_file(&draft);
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "name": name,
+                            "path": saved_path.display().to_string(),
+                        })
+                    );
+                } else {
+                    println!("Created `{name}`.");
+                }
                 return Ok(0);
             }
             Err(problem) => {
                 eprintln!("forgehub: {problem}");
                 if !crate::prompt::stdin_is_tty() {
                     eprintln!(
-                        "forgehub: the file was kept at {} - fix it there, or run `fg edit {name}`",
-                        path.display()
+                        "forgehub: the draft was kept at {} - fix it before saving",
+                        draft.display()
                     );
                     return Ok(1);
                 }
                 if !crate::prompt::ask_yes_no(stdin, "Reopen the editor to fix it?") {
-                    println!(
-                        "Kept {} as-is; it will not run until fixed.",
-                        path.display()
+                    eprintln!(
+                        "forgehub: draft kept at {}; nothing was added to snippets/",
+                        draft.display()
                     );
                     return Ok(1);
                 }
@@ -1215,7 +1331,17 @@ pub fn cmd_lint(store: &Store, name: &str, json: bool) -> Result<i32> {
     Ok(code)
 }
 
-pub fn cmd_edit(store: &Store, name: &str) -> Result<i32> {
+pub fn cmd_edit(store: &Store, name: &str, json: bool) -> Result<i32> {
+    cmd_edit_with_output(store, name, json, false)
+}
+
+/// Same as `cmd_edit`, optionally suppressing save confirmation on stdout
+/// so callers like `cmd_edit_cloud --json` own the only JSON document emitted.
+pub fn cmd_edit_quiet(store: &Store, name: &str) -> Result<i32> {
+    cmd_edit_with_output(store, name, false, true)
+}
+
+fn cmd_edit_with_output(store: &Store, name: &str, json: bool, quiet: bool) -> Result<i32> {
     let path = store.path_for(name)?;
     if !path.exists() {
         return Err(
@@ -1224,26 +1350,54 @@ pub fn cmd_edit(store: &Store, name: &str) -> Result<i32> {
     }
     let original = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     let editor = resolve_editor(store)?;
-    let status = std::process::Command::new(&editor)
-        .arg(&path)
-        .status()
-        .with_context(|| format!("running editor `{editor}`"))?;
-    if !status.success() {
-        return Err(CliError::failure(format!(
-            "forgehub: editor `{editor}` exited with {status}; the file was left as the editor saved it"
-        ))
-        .into());
-    }
+    run_editor(&editor, &path)
+        .map_err(|e| CliError::failure(format!("{e}; the file was left as the editor saved it")))?;
     let edited = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     match Snippet::from_bytes(&edited) {
         Ok(parsed) => {
+            if !forge_core::scan::scan_snippet(&parsed).is_empty() {
+                std::fs::write(&path, &original)
+                    .with_context(|| format!("restoring {}", path.display()))?;
+                return Err(CliError::refused(
+                    "forgehub: possible secret detected in edited snippet, so the original was restored\n  fix: replace literals with {{VARIABLE}} placeholders",
+                )
+                .into());
+            }
             if parsed.name == name {
-                println!("Saved `{name}`.");
+                if !quiet {
+                    if json {
+                        println!("{}", serde_json::json!({ "name": name, "saved": true }));
+                    } else {
+                        println!("Saved `{name}`.");
+                    }
+                }
             } else {
-                // A rename inside the editor is honoured by moving the file.
+                if store.exists(&parsed.name) {
+                    std::fs::write(&path, &original)
+                        .with_context(|| format!("restoring {}", path.display()))?;
+                    return Err(CliError::failure(format!(
+                        "forgehub: a snippet named `{}` already exists, so the original `{name}` was restored",
+                        parsed.name
+                    ))
+                    .into());
+                }
+                // A rename inside the editor is honoured by moving the file and sidecar.
                 store.save(&parsed)?;
+                if let Some(meta) = store.read_meta(name) {
+                    let _ = store.write_meta(&parsed.name, &meta);
+                }
+                store.remove_meta(name);
                 store.delete(name)?;
-                println!("Saved edits; the snippet is now named `{}`.", parsed.name);
+                if !quiet {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "renamed_from": name, "name": parsed.name, "saved": true })
+                        );
+                    } else {
+                        println!("Saved edits; the snippet is now named `{}`.", parsed.name);
+                    }
+                }
             }
             Ok(0)
         }

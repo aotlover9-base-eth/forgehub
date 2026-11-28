@@ -10,7 +10,7 @@ source of truth.
   (e.g. `https://hub.example.com/api/v1`).
 - Health: `GET /api/v1/health` → `{"status":"ok","db":"ok"}`
   (503 with the error envelope when the DB is down).
-- Version: `GET /api/v1/version` → `{"version":"0.1.0","git_sha":"…"}`.
+- Version: `GET /api/v1/version` → `{"version":"0.1.6","git_sha":"…"}`.
 - Raw snippet body: `GET /api/v1/snippets/{owner}/{name}/raw`
   (`text/plain; charset=utf-8`).
 
@@ -54,13 +54,13 @@ Every error is the same envelope:
 { "error": { "code": "version_conflict", "message": "…", "details": { "latest_version": 3 } } }
 ```
 
-Stable codes include `validation`, `unauthorized`,
+Stable codes include `validation`, `validation_failed`, `unauthorized`,
 `session_required`, `not_found` / `snippet_not_found`,
 `username_taken`, `name_taken`, `version_conflict` (412),
 `secret_detected` (422, with `details.findings` = kind + line
 only), `body_too_large` (413), `rate_limited` (429, with
-`Retry-After`), and `internal_error` (500, never with storage
-internals).
+`Retry-After`), `too_many_links`, `already_in_collection`, and
+`internal_error` (500, never with storage internals).
 
 ## Concurrency and caching
 
@@ -81,9 +81,10 @@ internals).
 | Device flow | `POST /auth/device/code`, `GET /auth/device/lookup`, `POST /auth/device/approve|deny`, `POST /auth/device/token` (poll) |
 | Tokens | `GET/POST /tokens`, `DELETE /tokens/{id}`, `DELETE /tokens/current` |
 | Snippets | `POST /snippets`, `GET/PUT/PATCH/DELETE /snippets/{owner}/{name}`, `GET /snippets/{owner}/{name}/versions[/{n}]`, `GET …/diff?from&to`, `POST /snippets/validate`, `GET /me/snippets` |
-| Discovery | `GET /search`, `GET /explore`, `GET /tags`, `GET /users/{username}`, `PUT/DELETE /snippets/{o}/{n}/star`, `POST /snippets/{o}/{n}/fork`, `POST /snippets/{o}/{n}/report` |
-| Collections | `POST /collections`, `GET /me/collections`, `GET/PATCH/DELETE /collections/{owner}/{name}`, `PUT/DELETE /collections/{o}/{n}/items/{so}/{sn}`, `POST /collections/{o}/{n}/reorder` |
-| Public pages (not JSON) | `GET /s/{owner}/{name}` - server-rendered HTML for public snippets only (Peak C4); everything else is the same 404 |
+| Discovery | `GET /search`, `GET /explore`, `GET /tags`, `GET /users/{username}`, `GET /users/{username}/snippets`, `PUT/DELETE /snippets/{o}/{n}/star`, `POST /snippets/{o}/{n}/fork`, `POST /snippets/{o}/{n}/report`, `POST /snippets/{o}/{n}/trust` |
+| Collections | `POST /collections`, `GET /me/collections`, `GET/PATCH/DELETE /collections/{owner}/{name}`, `PUT/DELETE /collections/{o}/{n}/items/{so}/{sn}`, `POST /collections/{o}/{n}/reorder`, `POST/GET /collections/{o}/{n}/share-links`, `DELETE /collections/{o}/{n}/share-links/{id}` |
+| Imports & Stats | `POST /imports/history/analyze`, `POST /imports/gist`, `GET /me/stats`, `GET /me/activity`, `POST /snippets/{o}/{n}/runs` |
+| Public pages (not JSON) | `GET /s/{owner}/{name}` (public snippets) and `GET /shared/{token}` (share links) - server-rendered HTML; everything else is the same 404 |
 
 Rate limits: a per-IP/token request budget (default 600/min)
 plus a dedicated login throttle with exponential backoff and

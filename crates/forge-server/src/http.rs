@@ -101,21 +101,91 @@ async fn security_headers_layer(req: Request, next: Next) -> Response {
     resp
 }
 
-/// Cache headers for static assets: content-hashed files are
-/// immutable; everything else (notably index.html) is no-cache.
+fn is_immutable_vite_asset(path: &str) -> bool {
+    if !path.starts_with("/assets/") {
+        return false;
+    }
+    let file = path.rsplit('/').next().unwrap_or_default();
+    let Some(stem) = file.rsplit_once('.').map(|(s, _)| s) else {
+        return false;
+    };
+    stem.rsplit_once('-').is_some_and(|(_, hash)| {
+        hash.len() >= 8
+            && hash.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && hash
+                .bytes()
+                .any(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'_')
+    })
+}
+
+fn is_no_store_path(path: &str) -> bool {
+    path == "/api/v1/me"
+        || path.starts_with("/api/v1/me/")
+        || path == "/api/v1/tokens"
+        || path.starts_with("/api/v1/tokens/")
+        || path.starts_with("/api/v1/auth/")
+        || path.starts_with("/shared/")
+}
+
+fn is_static_file_request(path: &str) -> bool {
+    if path.starts_with("/assets/")
+        || path.starts_with("/video/")
+        || path.starts_with("/s-assets/")
+        || path.starts_with("/favicon.")
+    {
+        return true;
+    }
+    let ext = path
+        .rsplit('/')
+        .next()
+        .and_then(|f| f.rsplit_once('.'))
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    matches!(
+        ext.as_deref(),
+        Some(
+            "js" | "mjs"
+                | "css"
+                | "map"
+                | "svg"
+                | "png"
+                | "jpg"
+                | "jpeg"
+                | "webp"
+                | "avif"
+                | "ico"
+                | "woff"
+                | "woff2"
+                | "mp4"
+                | "webm"
+                | "json"
+                | "txt"
+                | "xml"
+        )
+    )
+}
+
+async fn spa_or_404(State(index): State<std::path::PathBuf>, req: Request) -> Response {
+    if is_static_file_request(req.uri().path()) {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    match tower::ServiceExt::oneshot(ServeFile::new(index), req).await {
+        Ok(resp) => resp.into_response(),
+        Err(err) => {
+            tracing::error!(error = %err, "serving SPA fallback failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+/// Cache headers for static assets and sensitive API/share routes:
+/// auth/token/share routes are `no-store`, content-hashed `/assets/*`
+/// `2xx` responses are `immutable`, everything else is `no-cache`.
 async fn static_cache_layer(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     let mut resp = next.run(req).await;
-    let hashed = path.starts_with("/assets/") && {
-        let file = path.rsplit('/').next().unwrap_or_default();
-        // Vite emits name-<8+ hash chars>.ext
-        file.rsplit('-').next().is_some_and(|tail| {
-            tail.split('.')
-                .next()
-                .is_some_and(|h| h.len() >= 8 && h.chars().all(|c| c.is_ascii_alphanumeric()))
-        })
-    };
-    let value = if hashed {
+    let value = if is_no_store_path(&path) {
+        "no-store"
+    } else if resp.status().is_success() && is_immutable_vite_asset(&path) {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
@@ -160,7 +230,10 @@ where
             state.config.request_timeout_secs,
         )));
     router
-        .layer(middleware::from_fn_with_state(limiter, rate_limit_layer))
+        .layer(middleware::from_fn_with_state(
+            (limiter, state.config.trust_proxy),
+            rate_limit_layer,
+        ))
         .layer(timeout_stack)
         .layer(axum::extract::DefaultBodyLimit::max(
             state.config.body_limit_bytes,
@@ -195,7 +268,8 @@ pub fn build_router(state: AppState) -> Router {
     let mut app = Router::new().nest("/api/v1", api).merge(pages);
     if web_dir.join("index.html").is_file() {
         let index = web_dir.join("index.html");
-        let serve = ServeDir::new(&web_dir).fallback(ServeFile::new(index));
+        let serve =
+            ServeDir::new(&web_dir).fallback(axum::routing::get(spa_or_404).with_state(index));
         app = app.fallback_service(serve);
     } else {
         tracing::warn!(

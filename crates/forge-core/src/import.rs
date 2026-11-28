@@ -99,6 +99,9 @@ pub fn import_forgenesis(text: &str) -> Result<ImportOutcome> {
             crate::model::MAX_BODY_BYTES
         )));
     }
+    crate::parse::check_control_chars(&normalized)?;
+    crate::parse::check_yaml_safety(&normalized)?;
+    crate::parse::check_depth_and_tags(&normalized)?;
     let value: Value = serde_yaml::from_str(&normalized).map_err(|e| ForgeError::Parse {
         message: format!("importing Forgenesis file: {e}"),
         line: e.location().map_or(0, |l| l.line()),

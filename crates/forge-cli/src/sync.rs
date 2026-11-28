@@ -256,6 +256,71 @@ fn checked_local(store: &Store, name: &str) -> Result<(forge_core::Snippet, Stri
 /// it through the local editor flow, then - after confirmation -
 /// push the result as a new version. Only the owner can edit;
 /// a divergent local copy is never overwritten.
+fn prepare_cloud_edit(
+    store: &Store,
+    sess: &Session,
+    owner: &str,
+    name: &str,
+) -> Result<(String, String, i64)> {
+    let remote = fetch_snippet(sess, owner, name, None)?;
+    let canonical_name = remote["name"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(name)
+        .to_string();
+    let body = remote["body"].as_str().unwrap_or_default().to_string();
+    let remote_hash = remote["hash"].as_str().unwrap_or_default().to_string();
+    let remote_version = remote["version"].as_i64().unwrap_or(0);
+    let snippet = forge_core::Snippet::from_yaml(&body).map_err(|e| {
+        CliError::failure(format!(
+            "forgehub: the fetched snippet is not a valid forge file\n  what: {e}\n  fix: nothing was saved; fix it on the web or report it"
+        ))
+    })?;
+    snippet.validate().map_err(|e| {
+        CliError::failure(format!(
+            "forgehub: the fetched snippet fails validation\n  what: {e}\n  fix: nothing was saved"
+        ))
+    })?;
+    if !remote_hash.is_empty() && forge_core::hash::content_hash(&snippet) != remote_hash {
+        return Err(CliError::failure(format!(
+            "forgehub: hash mismatch for {owner}/{canonical_name}\n  what: server returned hash {remote_hash} but body hashes differently\n  fix: nothing was saved; check registry integrity before retrying"
+        ))
+        .into());
+    }
+    if let Ok(local) = store.load(&canonical_name) {
+        if forge_core::hash::content_hash(&local) != remote_hash {
+            return Err(CliError::failure(format!(
+                "forgehub: local `{canonical_name}` differs from {owner}/{canonical_name} v{remote_version}\n  what: editing the cloud copy would overwrite your local changes\n  fix: `fg pull {owner}/{canonical_name} --force` to replace the local copy, or `fg edit {canonical_name}` to edit it locally and push afterwards"
+            ))
+            .into());
+        }
+    }
+    let mut to_save = snippet;
+    to_save.name.clone_from(&canonical_name);
+    store.save(&to_save)?;
+    save_meta(
+        store,
+        &canonical_name,
+        &Meta {
+            registry: sess.registry.clone(),
+            owner: owner.to_string(),
+            name: canonical_name.clone(),
+            version: remote_version,
+            hash: remote_hash.clone(),
+            visibility: Some(
+                remote["visibility"]
+                    .as_str()
+                    .unwrap_or("private")
+                    .to_string(),
+            ),
+        },
+    )?;
+    Ok((canonical_name, remote_hash, remote_version))
+}
+
+/// `fg edit <owner/name>`: fetch the latest version to the local store
+/// (refusing if local already diverged), open it in `$EDITOR`, and push
+/// changes as a new version (after confirming if interactive).
 pub fn cmd_edit_cloud(
     store: &Store,
     stdin: &mut impl BufRead,
@@ -271,82 +336,65 @@ pub fn cmd_edit_cloud(
         ))
         .into());
     }
-    let remote = fetch_snippet(&sess, &owner, &name, None)?;
-    let body = remote["body"].as_str().unwrap_or_default().to_string();
-    let remote_hash = remote["hash"].as_str().unwrap_or_default().to_string();
-    let remote_version = remote["version"].as_i64().unwrap_or(0);
-    let snippet = forge_core::Snippet::from_yaml(&body).map_err(|e| {
-        CliError::failure(format!(
-            "forgehub: the fetched snippet is not a valid forge file\n  what: {e}\n  fix: nothing was saved; fix it on the web or report it"
-        ))
-    })?;
-    snippet.validate().map_err(|e| {
-        CliError::failure(format!(
-            "forgehub: the fetched snippet fails validation\n  what: {e}\n  fix: nothing was saved"
-        ))
-    })?;
-    if let Ok(local) = store.load(&name) {
-        if forge_core::hash::content_hash(&local) != remote_hash {
-            return Err(CliError::failure(format!(
-                "forgehub: local `{name}` differs from {owner}/{name} v{remote_version}\n  what: editing the cloud copy would overwrite your local changes\n  fix: `fg pull {owner}/{name} --force` to replace the local copy, or `fg edit {name}` to edit it locally and push afterwards"
-            ))
-            .into());
-        }
-    }
-    store.save(&snippet)?;
-    save_meta(
-        store,
-        &name,
-        &Meta {
-            registry: sess.registry.clone(),
-            owner: owner.clone(),
-            name: name.clone(),
-            version: remote_version,
-            hash: remote_hash.clone(),
-            visibility: Some(
-                remote["visibility"]
-                    .as_str()
-                    .unwrap_or("private")
-                    .to_string(),
-            ),
-        },
-    )?;
-    let code = crate::cmds::cmd_edit(store, &name)?;
+    let (canonical_name, remote_hash, remote_version) =
+        prepare_cloud_edit(store, &sess, &owner, &name)?;
+    let code = if json {
+        crate::cmds::cmd_edit_quiet(store, &canonical_name)?
+    } else {
+        crate::cmds::cmd_edit(store, &canonical_name, false)?
+    };
     if code != 0 {
         return Ok(code);
     }
-    let edited = store.load(&name).map_err(|_| {
+    let edited = store.load(&canonical_name).map_err(|_| {
         CliError::failure(format!(
-            "forgehub: the edit renamed or removed `{name}`\n  what: a cloud edit cannot follow a rename\n  fix: the renamed copy is local only - push it with `fg push` under its new name if you want it published"
+            "forgehub: the edit renamed or removed `{canonical_name}`\n  what: a cloud edit cannot follow a rename\n  fix: the renamed copy is local only - push it with `fg push` under its new name if you want it published"
         ))
     })?;
     if forge_core::hash::content_hash(&edited) == remote_hash {
-        println!("No changes to {owner}/{name}.");
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "owner": owner,
+                    "name": canonical_name,
+                    "version": remote_version,
+                    "hash": remote_hash,
+                    "status": "unchanged",
+                })
+            );
+        } else {
+            println!("No changes to {owner}/{canonical_name}.");
+        }
         return Ok(0);
     }
     if !yes {
         if !prompt::stdin_is_tty() {
             return Err(CliError::refused(format!(
-                "forgehub: edits to `{name}` are saved locally but were not pushed\n  what: there is no terminal to confirm the push on\n  fix: run `fg push {name}` to publish them as a new version"
+                "forgehub: edits to `{canonical_name}` are saved locally but were not pushed\n  what: there is no terminal to confirm the push on\n  fix: run `fg push {canonical_name}` to publish them as a new version"
             ))
             .into());
         }
         if !prompt::ask_yes_no(
             stdin,
             &format!(
-                "Push the edits as version {} of {owner}/{name}?",
+                "Push the edits as version {} of {owner}/{canonical_name}?",
                 remote_version + 1
             ),
         ) {
-            println!("Edits saved locally; not pushed. Run `fg push {name}` when ready.");
+            if !json {
+                println!(
+                    "Edits saved locally; not pushed. Run `fg push {canonical_name}` when ready."
+                );
+            }
             return Ok(2);
         }
     }
     let outcome = push_one(
         store,
         &sess,
-        &name,
-        None,
+        &canonical_name,
+        Some(&canonical_name),
         None,
         Some("Edited via fg edit"),
         None,
@@ -557,6 +605,19 @@ pub fn push_one(
                     .map_err(|e| api_fail(&e, &sess.entry.token))?;
                 let version = updated["version"].as_i64().unwrap_or(remote_version + 1);
                 let hash = updated["hash"].as_str().unwrap_or(&local_hash).to_string();
+                let current_vis = remote["visibility"].as_str().map(str::to_string);
+                save_meta(
+                    store,
+                    name,
+                    &Meta {
+                        registry: sess.registry.clone(),
+                        owner: sess.username.clone(),
+                        name: remote_name.clone(),
+                        version,
+                        hash: hash.clone(),
+                        visibility: current_vis,
+                    },
+                )?;
                 apply_visibility(sess, &detail_path, &remote, visibility)?;
                 PushOutcome {
                     owner: sess.username.clone(),
@@ -886,6 +947,15 @@ fn fetch_validated(
             "forgehub: the fetched snippet fails validation\n  what: {e}\n  fix: nothing was saved"
         ))
     })?;
+    if let Some(expected_hash) = remote["hash"].as_str().filter(|s| !s.is_empty()) {
+        let actual_hash = forge_core::hash::content_hash(&snippet);
+        if actual_hash != expected_hash {
+            return Err(CliError::failure(format!(
+                "forgehub: hash mismatch for {owner}/{name}\n  what: server returned hash {expected_hash} but body hashes to {actual_hash}\n  fix: nothing was saved; verify your registry integrity before retrying"
+            ))
+            .into());
+        }
+    }
     Ok((remote, snippet))
 }
 
@@ -956,6 +1026,7 @@ fn classify_pull(store: &Store, local_name: &str, remote_hash: &str) -> PullClas
 /// One fetched `pull --all` candidate.
 struct PullItem {
     owner: String,
+    local_name: String,
     name: String,
     class: PullClass,
     remote: Value,
@@ -977,25 +1048,29 @@ pub struct PullAllArgs {
     pub json: bool,
 }
 
-/// The `pull --all` candidate set: tracked snippets (via their
-/// sidecars) plus remote-only snippets of mine - the same set
-/// `fg status` shows.
-fn pull_candidates(store: &Store, sess: &Session) -> Result<Vec<(String, String)>> {
-    let mut candidates: Vec<(String, String)> = Vec::new();
+/// The `pull --all` candidate set: `(local_name, owner, remote_name)`
+/// for tracked snippets (via their sidecars) plus remote-only snippets
+/// of mine - the same set `fg status` shows.
+fn pull_candidates(store: &Store, sess: &Session) -> Result<Vec<(String, String, String)>> {
+    let mut candidates: Vec<(String, String, String)> = Vec::new();
+    let mut tracked: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     for snippet in store.list() {
         let meta = load_meta(store, &snippet.name);
         let (owner, rname) = match &meta {
             Some(m) => (m.owner.clone(), m.name.clone()),
             None => (sess.username.clone(), snippet.name.clone()),
         };
-        candidates.push((owner, rname));
+        tracked.insert((owner.clone(), rname.clone()));
+        candidates.push((snippet.name.clone(), owner, rname));
     }
-    let tracked: Vec<String> = candidates.iter().map(|(_, n)| n.clone()).collect();
     let mine = get_all_pages(sess, "/me/snippets?limit=100&sort=name")?;
     for s in &mine {
         let rname = s["name"].as_str().unwrap_or_default().to_string();
-        if !tracked.contains(&rname) && !store.exists(&rname) {
-            candidates.push((sess.username.clone(), rname));
+        if !rname.is_empty()
+            && !tracked.contains(&(sess.username.clone(), rname.clone()))
+            && !store.exists(&rname)
+        {
+            candidates.push((rname.clone(), sess.username.clone(), rname));
         }
     }
     Ok(candidates)
@@ -1010,12 +1085,17 @@ pub fn cmd_pull_all(store: &Store, stdin: &mut impl BufRead, args: &PullAllArgs)
     let candidates = pull_candidates(store, &sess)?;
     let mut items: Vec<PullItem> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
-    for (owner, name) in &candidates {
+    for (local_name, owner, name) in &candidates {
         match fetch_validated(&sess, owner, name, None) {
             Ok((remote, snippet)) => {
-                let class = classify_pull(store, name, remote["hash"].as_str().unwrap_or_default());
+                let class = classify_pull(
+                    store,
+                    local_name,
+                    remote["hash"].as_str().unwrap_or_default(),
+                );
                 items.push(PullItem {
                     owner: owner.clone(),
+                    local_name: local_name.clone(),
                     name: name.clone(),
                     class,
                     remote,
@@ -1029,7 +1109,7 @@ pub fn cmd_pull_all(store: &Store, stdin: &mut impl BufRead, args: &PullAllArgs)
         items
             .iter()
             .filter(|i| &i.class == class)
-            .map(|i| i.name.clone())
+            .map(|i| i.local_name.clone())
             .collect()
     };
     if args.dry_run {
@@ -1039,19 +1119,21 @@ pub fn cmd_pull_all(store: &Store, stdin: &mut impl BufRead, args: &PullAllArgs)
     let risky = names_of(&PullClass::Risky);
     let mut overwrite_ok = args.force || args.yes;
     if !risky.is_empty() && !overwrite_ok {
-        println!(
-            "These local snippets have changes that were never pushed: {}",
-            risky.join(", ")
-        );
-        if prompt::stdin_is_tty() {
+        if !args.json {
+            println!(
+                "These local snippets have changes that were never pushed: {}",
+                risky.join(", ")
+            );
+        }
+        if prompt::stdin_is_tty() && !args.json {
             overwrite_ok = prompt::ask_yes_no(stdin, "Overwrite them with the cloud versions?");
         }
-        if !overwrite_ok {
+        if !overwrite_ok && !args.json {
             println!("Skipping them; everything else still pulls.");
         }
     }
     let unchanged = names_of(&PullClass::Unchanged);
-    let pulled = execute_pulls(store, &sess, items, overwrite_ok)?;
+    let pulled = execute_pulls(store, &sess, items, overwrite_ok, args.json)?;
     if args.json {
         println!(
             "{}",
@@ -1083,7 +1165,7 @@ fn print_pull_plan(items: &[PullItem], errors: &[String], json: bool) {
         items
             .iter()
             .filter(|i| &i.class == class)
-            .map(|i| i.name.clone())
+            .map(|i| i.local_name.clone())
             .collect()
     };
     if json {
@@ -1107,7 +1189,7 @@ fn print_pull_plan(items: &[PullItem], errors: &[String], json: bool) {
             PullClass::Risky => "would OVERWRITE unsynced local changes",
             PullClass::Unchanged => "unchanged",
         };
-        println!("{:<24} {}", i.name, label);
+        println!("{:<24} {}", escape_display(&i.local_name), label);
     }
     println!(
         "Dry run: {} to pull, {} risky, {} unchanged, {} error(s). Nothing was changed.",
@@ -1125,6 +1207,7 @@ fn execute_pulls(
     sess: &Session,
     items: Vec<PullItem>,
     overwrite_ok: bool,
+    json: bool,
 ) -> Result<Vec<String>> {
     let mut pulled: Vec<String> = Vec::new();
     for item in items {
@@ -1139,18 +1222,20 @@ fn execute_pulls(
                 sess,
                 &item.owner,
                 &item.name,
-                &item.name,
+                &item.local_name,
                 item.snippet,
                 &item.remote,
             )?;
-            println!(
-                "{}/{} v{} -> saved as `{}`",
-                item.owner,
-                item.name,
-                item.remote["version"].as_i64().unwrap_or(0),
-                item.name
-            );
-            pulled.push(item.name);
+            if !json {
+                println!(
+                    "{}/{} v{} -> saved as `{}`",
+                    escape_display(&item.owner),
+                    escape_display(&item.name),
+                    item.remote["version"].as_i64().unwrap_or(0),
+                    escape_display(&item.local_name)
+                );
+            }
+            pulled.push(item.local_name);
         }
     }
     Ok(pulled)
@@ -1535,23 +1620,32 @@ fn snippet_page(body: &Value) -> Vec<Value> {
 /// its query string (`?limit=100...`); the cursor is
 /// base64url, so it can be appended verbatim.
 fn get_all_pages(sess: &Session, base_path: &str) -> Result<Vec<Value>> {
+    const MAX_CLOUD_PAGES: usize = 100;
     let mut out: Vec<Value> = Vec::new();
     let mut cursor: Option<String> = None;
-    loop {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let sep = if base_path.contains('?') { '&' } else { '?' };
+    for _ in 0..MAX_CLOUD_PAGES {
         let path = match &cursor {
-            Some(c) => format!("{base_path}&cursor={c}"),
+            Some(c) => format!("{base_path}{sep}cursor={}", url_encode(c)),
             None => base_path.to_string(),
         };
         let (_, body, _) = sess
             .client
             .get(&path, Some(&sess.entry.token))
             .map_err(|e| api_fail(&e, &sess.entry.token))?;
-        out.extend(snippet_page(&body));
-        match body["next_cursor"].as_str() {
-            Some(c) if !c.is_empty() => cursor = Some(c.to_string()),
-            _ => return Ok(out),
+        let page = snippet_page(&body);
+        let empty_page = page.is_empty();
+        out.extend(page);
+        if empty_page {
+            break;
+        }
+        match body["next_cursor"].as_str().filter(|s| !s.is_empty()) {
+            Some(c) if seen.insert(c.to_string()) => cursor = Some(c.to_string()),
+            _ => break,
         }
     }
+    Ok(out)
 }
 
 /// `fg remote list [--mine|--stars]`.
@@ -1733,6 +1827,14 @@ pub fn cmd_remote_visibility(
             &[],
         )
         .map_err(|e| api_fail(&e, &sess.entry.token))?;
+    for local in store.list() {
+        if let Some(mut meta) = load_meta(store, &local.name) {
+            if meta.owner == sess.username && meta.name == name {
+                meta.visibility = Some(visibility.to_string());
+                let _ = save_meta(store, &local.name, &meta);
+            }
+        }
+    }
     if json {
         println!("{updated}");
     } else {
@@ -2087,7 +2189,16 @@ pub fn after_record_push(
                 return Ok(0);
             }
             let sess = session(store, stdin, None)?;
-            let outcome = push_one(store, &sess, name, None, None, None, None)?;
+            let default_visibility = store.load_config().ok().and_then(|c| c.default_visibility);
+            let outcome = push_one(
+                store,
+                &sess,
+                name,
+                None,
+                None,
+                None,
+                default_visibility.as_deref(),
+            )?;
             print_push_outcome(&sess.registry, &outcome, json);
             Ok(0)
         }

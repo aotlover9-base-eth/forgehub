@@ -35,7 +35,7 @@ pub const CODE_TTL_SECS: i64 = 600;
 /// Wrong user-code lookups tolerated per IP before a lockout.
 const MAX_LOOKUP_FAILURES: u32 = 10;
 /// How long a locked-out IP stays locked out.
-const LOOKUP_LOCKOUT: Duration = Duration::from_secs(300);
+const LOOKUP_LOCKOUT: Duration = Duration::from_mins(5);
 /// Failed actions tolerated per code before the code is burned.
 const MAX_CODE_ATTEMPTS: i64 = 10;
 
@@ -213,10 +213,24 @@ async fn poll_token(
             // a racing poll that loses the consume revokes its
             // own minted token and reports the code as spent).
             let user_id = row.user_id.ok_or_else(ApiError::internal)?;
+            let Some(user) = state
+                .repos
+                .users
+                .by_id(user_id)
+                .await?
+                .filter(|u| u.deleted_at.is_none() && u.disabled_at.is_none())
+            else {
+                let _ = state
+                    .repos
+                    .device_codes
+                    .set_status(row.id, "denied", row.user_id, None)
+                    .await;
+                return Ok(pending("denied", "access_denied"));
+            };
             let today = chrono::Utc::now().format("%Y-%m-%d");
             let name = format!("CLI on {} ({today})", row.client_name);
             let (token, plaintext) =
-                crate::tokens::create_token(&state, user_id, &name, "read write", None).await?;
+                crate::tokens::create_token(&state, user.id, &name, "read write", None).await?;
             let consumed = state.repos.device_codes.consume(row.id, token.id).await?;
             if !consumed {
                 state.repos.tokens.revoke(token.id, &now_iso()).await?;

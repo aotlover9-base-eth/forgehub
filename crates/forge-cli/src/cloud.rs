@@ -613,7 +613,16 @@ impl ApiClient {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok());
-        let text = resp.text().unwrap_or_default();
+        let text = resp.text().map_err(|e| ApiFailure {
+            status,
+            code: "malformed_response".into(),
+            message: format!(
+                "failed reading response body from {} (HTTP {status}): {e}",
+                self.base
+            ),
+            details: None,
+            retry_after,
+        })?;
         let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         if status < 400 && body.is_null() && !text.trim().is_empty() && text.trim() != "null" {
             // Peak B8: a success status with a non-JSON body is
@@ -658,10 +667,20 @@ impl ApiClient {
         extra_headers: &[(&str, &str)],
     ) -> Result<(u16, Value, reqwest::header::HeaderMap), ApiFailure> {
         let mut req = match method {
+            "GET" => self.http.get(self.url(path)),
+            "POST" => self.http.post(self.url(path)),
             "PUT" => self.http.put(self.url(path)),
             "PATCH" => self.http.patch(self.url(path)),
             "DELETE" => self.http.delete(self.url(path)),
-            _ => self.http.post(self.url(path)),
+            other => {
+                return Err(ApiFailure {
+                    status: 0,
+                    code: "invalid_method".into(),
+                    message: format!("unsupported HTTP method `{other}`"),
+                    details: None,
+                    retry_after: None,
+                })
+            }
         };
         if let Some(b) = body {
             req = req.json(b);
@@ -1007,11 +1026,21 @@ fn finish_login(
             crate::output::style()
                 .success(&format!("Logged in as {} on {registry}.", entry.username))
         );
+        let where_stored = match cred_store_mode() {
+            CredStoreMode::File => credentials_path()
+                .map_or_else(|_| "credentials.toml".into(), |p| p.display().to_string()),
+            CredStoreMode::Auto | CredStoreMode::Keyring => {
+                if credentials_path().is_ok_and(|p| p.exists()) {
+                    credentials_path()
+                        .map_or_else(|_| "credentials.toml".into(), |p| p.display().to_string())
+                } else {
+                    "OS keyring".to_string()
+                }
+            }
+        };
         println!(
-            "  token: fgh_{}… (stored in {}, never printed in full)",
+            "  token: fgh_{}… (stored in {where_stored}, never printed in full)",
             token_prefix(&entry.token),
-            credentials_path()
-                .map_or_else(|_| "credentials.toml".into(), |p| p.display().to_string())
         );
     }
     Ok(0)
@@ -1036,10 +1065,10 @@ pub fn registry_is_insecure(registry: &str) -> bool {
             .to_string()
     }
     .to_ascii_lowercase();
-    !(host == "localhost"
-        || host == "::1"
-        || host.starts_with("127.")
-        || host.ends_with(".localhost"))
+    let is_loopback_v4 = host
+        .parse::<std::net::Ipv4Addr>()
+        .is_ok_and(|ip| ip.is_loopback());
+    !(host == "localhost" || host == "::1" || is_loopback_v4 || host.ends_with(".localhost"))
 }
 
 /// Warn (stderr, so `--json` stdout stays clean) before a

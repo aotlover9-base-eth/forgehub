@@ -351,7 +351,7 @@ pub(crate) async fn resolve(
         .users
         .by_username(owner_name)
         .await?
-        .filter(|u| u.deleted_at.is_none())
+        .filter(|u| u.deleted_at.is_none() && u.disabled_at.is_none())
         .ok_or_else(not_found)?;
     if let Some(snippet) = state
         .repos
@@ -577,7 +577,9 @@ async fn get_snippet(
         && resolved.snippet.visibility == "public"
         && viewer_user.as_ref().map(|u| u.id) != Some(resolved.snippet.owner_id)
     {
-        let ip_text = client_ip.0.map_or(String::new(), |addr| addr.to_string());
+        let ip_text = client_ip
+            .0
+            .map_or(String::new(), |addr| addr.ip().to_string());
         let ip_hash = forge_core::hash::sha256_hex(ip_text.as_bytes());
         if state.should_count_pull(&ip_hash, resolved.snippet.id) {
             state
@@ -603,13 +605,17 @@ async fn get_snippet(
         json["renamed_from"] = serde_json::Value::String(old.clone());
     }
     let mut resp = Json(json).into_response();
+    attach_etag(&mut resp, &version.hash);
+    Ok(resp)
+}
+
+fn attach_etag(resp: &mut Response, hash: &str) {
     resp.headers_mut().insert(
         header::ETAG,
-        format!("\"{}\"", version.hash)
+        format!("\"{hash}\"")
             .parse()
             .unwrap_or(header::HeaderValue::from_static("")),
     );
-    Ok(resp)
 }
 
 /// Optimistic concurrency for PUT (openapi: `If-Match` is a
@@ -684,7 +690,7 @@ async fn put_snippet(
             ));
         }
     }
-    let version = state
+    let Some(version) = state
         .repos
         .snippets
         .add_version(
@@ -698,34 +704,23 @@ async fn put_snippet(
             Some(if_match),
         )
         .await?
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::PRECONDITION_FAILED,
-                "version_conflict",
-                "The snippet changed since you read it; re-read and retry",
-            )
-            .with_details(serde_json::json!({
-                "latest_version": resolved.snippet.latest_version,
-            }))
-        })?;
-    // add_version may also change description-bearing metadata? No:
-    // description lives on the snippet row and PUT bodies carry a
-    // full file; apply the parsed description/tags via metadata
-    // only when they differ, without creating another version.
-    let current_tags = state.repos.snippets.tags(snippet_row.id).await?;
-    if parsed.description != snippet_row.description || parsed.tags != current_tags {
-        state
+    else {
+        let current_latest = state
             .repos
             .snippets
-            .update_metadata(
-                snippet_row.id,
-                &parsed.description,
-                &snippet_row.visibility,
-                &parsed.tags,
-                &now_iso(),
-            )
-            .await?;
-    }
+            .by_id(snippet_row.id)
+            .await?
+            .map_or(resolved.snippet.latest_version, |r| r.latest_version);
+        return Err(ApiError::new(
+            StatusCode::PRECONDITION_FAILED,
+            "version_conflict",
+            "The snippet changed since you read it; re-read and retry",
+        )
+        .with_details(serde_json::json!({
+            "latest_version": current_latest,
+        })));
+    };
+    sync_put_metadata(&state, &snippet_row, &parsed).await?;
     let fresh = state
         .repos
         .snippets
@@ -741,7 +736,37 @@ async fn put_snippet(
     .await;
     let mut json = snippet_json(&state, &fresh, &version, Some(&ctx.0.user)).await?;
     json["unchanged"] = serde_json::Value::Bool(false);
-    Ok(Json(json).into_response())
+    let mut resp = Json(json).into_response();
+    attach_etag(&mut resp, &version.hash);
+    Ok(resp)
+}
+
+async fn sync_put_metadata(
+    state: &AppState,
+    snippet_row: &SnippetRow,
+    parsed: &ParsedInput,
+) -> Result<(), ApiError> {
+    let latest_row = state
+        .repos
+        .snippets
+        .by_id(snippet_row.id)
+        .await?
+        .unwrap_or_else(|| snippet_row.clone());
+    let current_tags = state.repos.snippets.tags(snippet_row.id).await?;
+    if parsed.description != latest_row.description || parsed.tags != current_tags {
+        state
+            .repos
+            .snippets
+            .update_metadata(
+                snippet_row.id,
+                &parsed.description,
+                &latest_row.visibility,
+                &parsed.tags,
+                &now_iso(),
+            )
+            .await?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -776,51 +801,55 @@ async fn patch_snippet(
             .map_err(|e| ApiError::validation(e.to_string()))?,
         None => state.repos.snippets.tags(snippet.id).await?,
     };
+    let new_name = req
+        .name
+        .as_deref()
+        .map(|n| n.trim().to_string())
+        .filter(|n| n != &snippet.name);
+    if let Some(target_name) = &new_name {
+        forge_core::names::validate_snippet_name(target_name)
+            .map_err(|e| ApiError::validation(e.to_string()))?;
+        if state
+            .repos
+            .snippets
+            .by_owner_name(ctx.0.user.id, target_name)
+            .await?
+            .is_some()
+        {
+            return Err(ApiError::conflict(
+                "name_taken",
+                "You already have a snippet with that name",
+            ));
+        }
+    }
     state
         .repos
         .snippets
         .update_metadata(snippet.id, description, visibility, &tags, &now_iso())
         .await?;
-    if let Some(new_name) = &req.name {
-        let new_name = new_name.trim().to_string();
-        if new_name != snippet.name {
-            forge_core::names::validate_snippet_name(&new_name)
-                .map_err(|e| ApiError::validation(e.to_string()))?;
-            if state
-                .repos
-                .snippets
-                .by_owner_name(ctx.0.user.id, &new_name)
-                .await?
-                .is_some_and(|s| s.deleted_at.is_none())
-            {
+    if let Some(target_name) = &new_name {
+        let expires = crate::auth::fmt_ts(chrono::Utc::now() + chrono::Duration::days(30));
+        match state
+            .repos
+            .snippets
+            .rename(
+                snippet.id,
+                ctx.0.user.id,
+                &snippet.name,
+                target_name,
+                &expires,
+                &now_iso(),
+            )
+            .await
+        {
+            Ok(()) => {}
+            Err(crate::repo::RepoError::Conflict(_)) => {
                 return Err(ApiError::conflict(
                     "name_taken",
                     "You already have a snippet with that name",
                 ));
             }
-            let expires = crate::auth::fmt_ts(chrono::Utc::now() + chrono::Duration::days(30));
-            match state
-                .repos
-                .snippets
-                .rename(
-                    snippet.id,
-                    ctx.0.user.id,
-                    &snippet.name,
-                    &new_name,
-                    &expires,
-                    &now_iso(),
-                )
-                .await
-            {
-                Ok(()) => {}
-                Err(crate::repo::RepoError::Conflict(_)) => {
-                    return Err(ApiError::conflict(
-                        "name_taken",
-                        "You already have a snippet with that name",
-                    ));
-                }
-                Err(e) => return Err(e.into()),
-            }
+            Err(e) => return Err(e.into()),
         }
     }
     let fresh = state

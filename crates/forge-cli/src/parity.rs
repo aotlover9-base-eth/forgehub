@@ -120,13 +120,89 @@ pub fn find_candidates(snippet: &Snippet) -> Vec<Candidate> {
     kept
 }
 
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn replace_literal_outside_templates(text: &str, literal: &str, replacement: &str) -> String {
+    if literal.is_empty() {
+        return text.to_string();
+    }
+    let lit_bytes = literal.as_bytes();
+    let check_left = is_ident_byte(lit_bytes[0]);
+    let check_right = is_ident_byte(lit_bytes[lit_bytes.len() - 1]);
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if bytes[i..].starts_with(b"{{") {
+            if let Some(rel_end) = text[i + 2..].find("}}") {
+                let end = i + 2 + rel_end + 2;
+                if !text[i..end].contains('\n') {
+                    out.push_str(&text[i..end]);
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        if bytes[i..].starts_with(lit_bytes) {
+            let left_ok = !check_left || i == 0 || !is_ident_byte(bytes[i - 1]);
+            let after = i + literal.len();
+            let right_ok = !check_right || after >= bytes.len() || !is_ident_byte(bytes[after]);
+            if left_ok && right_ok {
+                out.push_str(replacement);
+                i = after;
+                continue;
+            }
+        }
+        if let Some(ch) = text[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn replace_condition_literal(
+    cond: &mut forge_core::model::ConditionSpec,
+    literal: &str,
+    replacement: &str,
+) {
+    use forge_core::model::ConditionSpec;
+    match cond {
+        ConditionSpec::Path(p) => *p = replace_literal_outside_templates(p, literal, replacement),
+        ConditionSpec::Detailed(c) => {
+            for v in [
+                &mut c.exists,
+                &mut c.missing,
+                &mut c.which,
+                &mut c.env,
+                &mut c.shell,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                *v = replace_literal_outside_templates(v, literal, replacement);
+            }
+            if let Some(eq) = &mut c.equals {
+                for v in eq.iter_mut() {
+                    *v = replace_literal_outside_templates(v, literal, replacement);
+                }
+            }
+        }
+    }
+}
+
 /// Apply chosen parameterizations: declare each variable with the
-/// literal as its default and replace the literal in every command
-/// (and the script body) with `{{NAME}}`.
+/// literal as its default and replace the literal in every command,
+/// env value, condition, and script body with `{{NAME}}`.
 pub fn apply_parameterization(
     snippet: &mut Snippet,
     choices: &[(String, String)], // (literal, variable name)
 ) {
+    use forge_core::model::StepSpec;
     for (literal, name) in choices {
         snippet.variables.insert(
             name.clone(),
@@ -141,19 +217,36 @@ pub fn apply_parameterization(
             }),
         );
         let replacement = format!("{{{{{name}}}}}");
+        for val in snippet.env.values_mut() {
+            *val = replace_literal_outside_templates(val, literal, &replacement);
+        }
         match snippet.effective_mode() {
             Mode::Script => {
                 if let Some(body) = &snippet.script {
-                    snippet.script = Some(body.replace(literal, &replacement));
+                    snippet.script = Some(replace_literal_outside_templates(
+                        body,
+                        literal,
+                        &replacement,
+                    ));
                 }
             }
             Mode::Steps => {
                 for step in snippet.steps.iter_mut().chain(snippet.always.iter_mut()) {
-                    step.map_command(|c| c.replace(literal, &replacement));
+                    step.map_command(|c| {
+                        replace_literal_outside_templates(c, literal, &replacement)
+                    });
+                    if let StepSpec::Map(m) = step {
+                        for val in m.env.values_mut() {
+                            *val = replace_literal_outside_templates(val, literal, &replacement);
+                        }
+                        if let Some(cond) = &mut m.condition {
+                            replace_condition_literal(cond, literal, &replacement);
+                        }
+                    }
                 }
                 if let Some(par) = &mut snippet.parallel {
                     for c in par.iter_mut() {
-                        *c = c.replace(literal, &replacement);
+                        *c = replace_literal_outside_templates(c, literal, &replacement);
                     }
                 }
             }
@@ -179,7 +272,11 @@ pub fn cmd_parameterize(
     let mut snippet = store.load(name)?;
     let candidates = find_candidates(&snippet);
     if candidates.is_empty() && literal_pairs.is_empty() {
-        println!("No repeated literals found in `{name}`; nothing to parameterize.");
+        if json {
+            println!("{}", serde_json::json!({"name": name, "parameterized": []}));
+        } else {
+            println!("No repeated literals found in `{name}`; nothing to parameterize.");
+        }
         return Ok(0);
     }
     // Preview (roadmap Step 5 item 1): every candidate, ranked.
@@ -231,7 +328,11 @@ pub fn cmd_parameterize(
         }
     }
     if choices.is_empty() {
-        println!("No parameterizations applied.");
+        if json {
+            println!("{}", serde_json::json!({"name": name, "parameterized": []}));
+        } else {
+            println!("No parameterizations applied.");
+        }
         return Ok(0);
     }
     apply_and_report(&mut snippet, store, name, &choices, json)
@@ -315,15 +416,43 @@ fn import_one(
             file.display()
         ))
     })?;
-    let (mut snippet, notes) = match Snippet::from_yaml(&text) {
+    if let Some(new_name) = name_override {
+        forge_core::names::validate_snippet_name(new_name)?;
+    }
+    let (mut snippet, mut notes) = match Snippet::from_yaml(&text) {
         Ok(s) => (s, Vec::new()),
         Err(strict_err) => match forge_core::import_forgenesis(&text) {
             Ok(outcome) => (outcome.snippet, outcome.notes),
-            Err(_) => return Err(strict_err.into()),
+            Err(_) => {
+                if let Some(new_name) = name_override {
+                    if let Ok(mut doc) = serde_yaml::from_str::<serde_yaml::Value>(&text) {
+                        if let Some(map) = doc.as_mapping_mut() {
+                            map.insert(
+                                serde_yaml::Value::String("name".to_string()),
+                                serde_yaml::Value::String(new_name.to_string()),
+                            );
+                            if let Ok(rewritten) = serde_yaml::to_string(&doc) {
+                                if let Ok(s) = Snippet::from_yaml(&rewritten) {
+                                    snippet_override_applied(&s, new_name)
+                                } else {
+                                    return Err(strict_err.into());
+                                }
+                            } else {
+                                return Err(strict_err.into());
+                            }
+                        } else {
+                            return Err(strict_err.into());
+                        }
+                    } else {
+                        return Err(strict_err.into());
+                    }
+                } else {
+                    return Err(strict_err.into());
+                }
+            }
         },
     };
     if let Some(new_name) = name_override {
-        forge_core::names::validate_snippet_name(new_name)?;
         snippet.name = new_name.to_string();
     }
     if store.exists(&snippet.name) && !force {
@@ -334,9 +463,23 @@ fn import_one(
         .into());
     }
     snippet.validate()?;
+    for finding in forge_core::scan::scan_snippet(&snippet) {
+        notes.push(format!(
+            "warning: possible {} on line {} - review before pushing",
+            finding.kind.as_str(),
+            finding.line
+        ));
+    }
     let saved_name = snippet.name.clone();
     store.save(&snippet)?;
     Ok((saved_name, notes))
+}
+
+fn snippet_override_applied(s: &Snippet, new_name: &str) -> (Snippet, Vec<String>) {
+    (
+        s.clone(),
+        vec![format!("set snippet name to `{new_name}` via --name")],
+    )
 }
 
 /// The Forgenesis workflows directory: `$FORGENESIS_HOME/workflows`,
@@ -470,12 +613,21 @@ pub struct AnalyzeArgs {
 /// A name for a candidate that is free in the store: the suggestion,
 /// or suggestion-2, -3, … on collision.
 fn unique_name(store: &Store, base: &str) -> String {
-    if !store.exists(base) {
-        return base.to_string();
+    let trimmed_base: String = base.chars().take(64).collect();
+    if !trimmed_base.is_empty() && !store.exists(&trimmed_base) {
+        return trimmed_base;
     }
-    let mut n = 2;
+    let mut n = 2usize;
     loop {
-        let candidate = format!("{base}-{n}");
+        let suffix = format!("-{n}");
+        let max_prefix = 64usize.saturating_sub(suffix.len());
+        let cut: String = base.chars().take(max_prefix).collect();
+        let prefix = cut.trim_end_matches(['-', '.']);
+        let candidate = if prefix.is_empty() {
+            format!("snippet{suffix}")
+        } else {
+            format!("{prefix}{suffix}")
+        };
         if !store.exists(&candidate) {
             return candidate;
         }
@@ -758,10 +910,25 @@ fn check(name: impl Into<String>, level: &'static str, detail: String) -> Check 
 }
 
 fn on_path(program: &str) -> bool {
-    std::env::var("PATH")
-        .unwrap_or_default()
-        .split(':')
-        .any(|d| std::path::Path::new(d).join(program).exists())
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path_var).any(|dir| {
+        let p = dir.join(program);
+        if !p.is_file() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            p.metadata()
+                .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    })
 }
 
 #[cfg(unix)]
@@ -915,7 +1082,15 @@ fn alias_check() -> Check {
 }
 
 fn database_check(store: &Store) -> Check {
-    match crate::history::Db::open(&store.history_db_path()) {
+    let path = store.history_db_path();
+    if !path.exists() {
+        return check(
+            "database",
+            "warn",
+            "history.db not yet initialized (created on first run)".into(),
+        );
+    }
+    match crate::history::Db::open(&path) {
         Ok(db) => match db.totals() {
             Ok(t) => check(
                 "database",
@@ -1275,7 +1450,7 @@ fn alias_target(shell: &str) -> Result<PathBuf> {
     Ok(match shell {
         "bash" => home.join(".bashrc"),
         "zsh" => {
-            if let Some(z) = std::env::var_os("ZDOTDIR") {
+            if let Some(z) = std::env::var_os("ZDOTDIR").filter(|z| !z.is_empty()) {
                 PathBuf::from(z).join(".zshrc")
             } else {
                 home.join(".zshrc")
@@ -1377,81 +1552,8 @@ pub fn cmd_alias(
     let shell = resolve_shell(shell_flag);
     let target = alias_target(&shell)?;
     match action {
-        "install" => {
-            if alias_state(&shell)? {
-                println!("`fg` alias is already installed for {shell} ({})", target.display());
-                return Ok(0);
-            }
-            if !confirm_rc_edit(stdin, yes, &format!("alias install for {shell}"))? {
-                println!("Alias install cancelled.");
-                return Ok(2);
-            }
-            if shell == "fish" {
-                install_fish(&target)?;
-            } else {
-                let existing = std::fs::read_to_string(&target).unwrap_or_default();
-                if target.exists() {
-                    let backup = backup_rc(&target)?;
-                    println!("Backed up {} to {}", target.display(), backup.display());
-                }
-                let mut text = existing;
-                if !text.is_empty() && !text.ends_with('\n') {
-                    text.push('\n');
-                }
-                if !text.is_empty() {
-                    text.push('\n');
-                }
-                text.push_str(&alias_block());
-                if let Some(parent) = target.parent() {
-                    std::fs::create_dir_all(parent)
-                        .with_context(|| format!("creating {}", parent.display()))?;
-                }
-                std::fs::write(&target, text)
-                    .with_context(|| format!("writing {}", target.display()))?;
-            }
-            if json {
-                println!(
-                    "{}",
-                    serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": true})
-                );
-            } else {
-                println!(
-                    "Installed `fg` alias for {shell} in {}. Open a new shell (or source the file) to use `fg`.",
-                    target.display()
-                );
-            }
-            Ok(0)
-        }
-        "uninstall" => {
-            if !alias_state(&shell)? {
-                println!("No `fg` alias installed for {shell}.");
-                return Ok(0);
-            }
-            if !confirm_rc_edit(stdin, yes, &format!("alias uninstall for {shell}"))? {
-                println!("Alias uninstall cancelled.");
-                return Ok(2);
-            }
-            if shell == "fish" {
-                let jobs = target.with_file_name("jobs-fg.fish");
-                let _ = std::fs::remove_file(&target);
-                let _ = std::fs::remove_file(&jobs);
-            } else {
-                let backup = backup_rc(&target)?;
-                println!("Backed up {} to {}", target.display(), backup.display());
-                let text = std::fs::read_to_string(&target).unwrap_or_default();
-                std::fs::write(&target, strip_alias_block(&text))
-                    .with_context(|| format!("writing {}", target.display()))?;
-            }
-            if json {
-                println!(
-                    "{}",
-                    serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": false})
-                );
-            } else {
-                println!("Removed `fg` alias for {shell} from {}.", target.display());
-            }
-            Ok(0)
-        }
+        "install" => alias_install(stdin, &shell, &target, yes, json),
+        "uninstall" => alias_uninstall(stdin, &shell, &target, yes, json),
         "show" => {
             let installed = alias_state(&shell)?;
             if json {
@@ -1474,6 +1576,119 @@ pub fn cmd_alias(
         ))
         .into()),
     }
+}
+
+fn alias_install(
+    stdin: &mut impl BufRead,
+    shell: &str,
+    target: &std::path::Path,
+    yes: bool,
+    json: bool,
+) -> Result<i32> {
+    if alias_state(shell)? {
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": true, "already_installed": true})
+            );
+        } else {
+            println!(
+                "`fg` alias is already installed for {shell} ({})",
+                target.display()
+            );
+        }
+        return Ok(0);
+    }
+    if !confirm_rc_edit(stdin, yes, &format!("alias install for {shell}"))? {
+        if !json {
+            println!("Alias install cancelled.");
+        }
+        return Ok(2);
+    }
+    if shell == "fish" {
+        install_fish(target)?;
+    } else {
+        let existing = std::fs::read_to_string(target).unwrap_or_default();
+        if target.exists() {
+            let backup = backup_rc(target)?;
+            if !json {
+                println!("Backed up {} to {}", target.display(), backup.display());
+            }
+        }
+        let mut text = existing;
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&alias_block());
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        std::fs::write(target, text).with_context(|| format!("writing {}", target.display()))?;
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": true})
+        );
+    } else {
+        println!(
+            "Installed `fg` alias for {shell} in {}. Open a new shell (or source the file) to use `fg`.",
+            target.display()
+        );
+    }
+    Ok(0)
+}
+
+fn alias_uninstall(
+    stdin: &mut impl BufRead,
+    shell: &str,
+    target: &std::path::Path,
+    yes: bool,
+    json: bool,
+) -> Result<i32> {
+    if !alias_state(shell)? {
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": false, "already_absent": true})
+            );
+        } else {
+            println!("No `fg` alias installed for {shell}.");
+        }
+        return Ok(0);
+    }
+    if !confirm_rc_edit(stdin, yes, &format!("alias uninstall for {shell}"))? {
+        if !json {
+            println!("Alias uninstall cancelled.");
+        }
+        return Ok(2);
+    }
+    if shell == "fish" {
+        let jobs = target.with_file_name("jobs-fg.fish");
+        let _ = std::fs::remove_file(target);
+        let _ = std::fs::remove_file(&jobs);
+    } else {
+        let backup = backup_rc(target)?;
+        if !json {
+            println!("Backed up {} to {}", target.display(), backup.display());
+        }
+        let text = std::fs::read_to_string(target).unwrap_or_default();
+        std::fs::write(target, strip_alias_block(&text))
+            .with_context(|| format!("writing {}", target.display()))?;
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"shell": shell, "rc_file": target.display().to_string(), "installed": false})
+        );
+    } else {
+        println!("Removed `fg` alias for {shell} from {}.", target.display());
+    }
+    Ok(0)
 }
 
 /// Write the fish function files (the layout `funcsave` produces).

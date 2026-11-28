@@ -660,3 +660,44 @@ async fn token_scopes_are_enforced() {
     assert_eq!(status, 200);
     assert_eq!(mine["collections"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn reorder_ignores_soft_deleted_items() {
+    let s = start().await;
+    let (anna, anna_csrf, _bob, _bc) = arrange_ordered(&s).await;
+    // Soft-delete `anna/two`: it stays in collection_items DB rows as deleted_at != NULL
+    // until purged, so reordering the two visible items must still succeed.
+    let (status, _) = call(
+        &s,
+        reqwest::Method::DELETE,
+        "/snippets/anna/two",
+        Some(&anna),
+        Some(&anna_csrf),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, 204);
+    let (status, detail) = call(
+        &s,
+        reqwest::Method::POST,
+        "/collections/anna/ordered/reorder",
+        Some(&anna),
+        Some(&anna_csrf),
+        None,
+        Some(serde_json::json!({ "items": ["anna/three", "anna/one"] })),
+    )
+    .await;
+    assert_eq!(status, 200, "reorder after soft-delete: {detail}");
+    let (_, got) = call(
+        &s,
+        reqwest::Method::GET,
+        "/collections/anna/ordered",
+        Some(&anna),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(item_refs(&got), ["anna/three", "anna/one"]);
+}

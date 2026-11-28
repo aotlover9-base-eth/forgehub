@@ -33,10 +33,11 @@ itself.
 
 ### I forgot my password. Now what?
 
-v0.1.0 has no email system, so there is no self-serve reset
-(see `docs/known-gaps.md`). On your own instance, the operator
-can help you; on someone else's, contact them. Choose a
-password you store in a password manager.
+Use "Forgot password" on the web login page (`/forgot-password`), which calls
+`POST /api/v1/auth/password-reset/request` and emails a single-use 1-hour
+reset link (when SMTP is configured; dev servers print the link in server logs).
+Resetting revokes all active sessions and API tokens on the account. On an
+instance without outgoing mail configured, contact the operator.
 
 ### Can I use ForgeHub without the cloud?
 

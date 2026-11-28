@@ -91,15 +91,22 @@ struct Patterns {
 fn patterns() -> &'static Patterns {
     static P: OnceLock<Patterns> = OnceLock::new();
     P.get_or_init(|| Patterns {
-        rm_rf: Regex::new(r"\brm((?:\s+-\S+)+)\s+(/|/\*|~/?\*?|\$HOME|\$\{HOME\}|~/)(\s|;|&|$)")
+        rm_rf: Regex::new(
+            r#"\brm((?:\s+(?:--(?:recursive|force)|-[A-Za-z]+))+)(?:\s+--)?\s+["']?(/|/\*|~(?:/\*?)?|\$HOME/?\*?|\$\{HOME\}/?\*?)["']?(\s|;|&|$)"#,
+        )
+        .expect("static regex"),
+        dd: Regex::new(r"\bdd\b[^|;&]*\bof=/dev/(sd|hd|vd|xvd|nvme|mmcblk|r?disk|mapper/)")
             .expect("static regex"),
-        dd: Regex::new(r"\bdd\b[^|;&]*\bof=/dev/(sd|hd|nvme|mmcblk|disk)").expect("static regex"),
         mkfs: Regex::new(r"\bmkfs(\.[a-z0-9]+)?\b").expect("static regex"),
-        chmod: Regex::new(r"\bchmod\s+(?:-\S+\s+)*777\s+/(\s|;|&|$)").expect("static regex"),
+        chmod: Regex::new(
+            r"\bchmod\s+(?:-\S+\s+)*(?:0?777|a\+rwx)\s+(/|/\*)(\s|;|&|$)",
+        )
+        .expect("static regex"),
         pipe_shell: Regex::new(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|fi)?sh\b")
             .expect("static regex"),
-        dev_write: Regex::new(r">>?\s*/dev/(sd|hd|nvme|mmcblk|disk)").expect("static regex"),
-        sudo: Regex::new(r"(?:^|[;|&]\s*|\s)sudo\s").expect("static regex"),
+        dev_write: Regex::new(r">>?\s*/dev/(sd|hd|vd|xvd|nvme|mmcblk|r?disk|mapper/)")
+            .expect("static regex"),
+        sudo: Regex::new(r"(?:^|[;|&(`]\s*|\$\(\s*|\s)sudo\s").expect("static regex"),
         eval_download: Regex::new(r"\beval\b[^;]*\$\(\s*(curl|wget)\b").expect("static regex"),
     })
 }
@@ -120,7 +127,15 @@ pub fn lint(text: &str) -> Vec<LintWarning> {
         };
         if let Some(cap) = p.rm_rf.captures(line) {
             let flags = &cap[1];
-            if flags.contains('r') && flags.contains('f') {
+            let has_r = flags.contains("--recursive")
+                || flags
+                    .split_whitespace()
+                    .any(|f| f.starts_with('-') && !f.starts_with("--") && f.contains('r'));
+            let has_f = flags.contains("--force")
+                || flags
+                    .split_whitespace()
+                    .any(|f| f.starts_with('-') && !f.starts_with("--") && f.contains('f'));
+            if has_r && has_f {
                 push(LintKind::RmRfRoot);
             }
         }
@@ -152,14 +167,34 @@ pub fn lint(text: &str) -> Vec<LintWarning> {
     out
 }
 
-/// Lint every command/script line of a snippet (line = command index).
+/// Lint every command/script line and condition shell of a snippet (line = command index).
 #[must_use]
 pub fn lint_snippet(snippet: &crate::model::Snippet) -> Vec<LintWarning> {
     let mut out = Vec::new();
-    for (i, text) in snippet.all_command_texts().iter().enumerate() {
+    let cmds = snippet.all_command_texts();
+    for (i, text) in cmds.iter().enumerate() {
         for mut w in lint(text) {
             w.line = i + 1;
             out.push(w);
+        }
+    }
+    let fallback_line = cmds.len().max(1);
+    for (i, step) in snippet
+        .resolved_steps()
+        .iter()
+        .chain(snippet.always_steps().iter())
+        .enumerate()
+    {
+        if let Some(cond) = &step.condition {
+            if let Some(shell) = &cond.shell {
+                let line = (i + 1).min(fallback_line);
+                for mut w in lint(shell) {
+                    w.line = line;
+                    if !out.contains(&w) {
+                        out.push(w);
+                    }
+                }
+            }
         }
     }
     out

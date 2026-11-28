@@ -9,16 +9,16 @@
 class Forgehub < Formula
   desc "Cloud home for shell command snippets (CLI: forgehub / fg)"
   homepage "https://github.com/aotlover9-base-eth/forgehub"
-  version "0.1.0"
+  version "0.1.6"
   license "MIT"
 
   on_linux do
     on_arm do
-      url "https://github.com/aotlover9-base-eth/forgehub/releases/download/v0.1.0/forgehub-v0.1.0-aarch64-unknown-linux-musl.tar.gz"
+      url "https://github.com/aotlover9-base-eth/forgehub/releases/download/v0.1.6/forgehub-v0.1.6-aarch64-unknown-linux-musl.tar.gz"
       sha256 "REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS"
     end
     on_intel do
-      url "https://github.com/aotlover9-base-eth/forgehub/releases/download/v0.1.0/forgehub-v0.1.0-x86_64-unknown-linux-musl.tar.gz"
+      url "https://github.com/aotlover9-base-eth/forgehub/releases/download/v0.1.6/forgehub-v0.1.6-x86_64-unknown-linux-musl.tar.gz"
       sha256 "REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS"
     end
   end

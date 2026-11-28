@@ -43,11 +43,11 @@ enum FetchFail {
 /// 0008: `x86_64` and `aarch64` tarballs).
 fn asset_name_for(os: &str, arch: &str, version: &str) -> Option<String> {
     let triple = match (os, arch) {
-        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
-        ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+        ("linux", "x86_64") => "x86_64-unknown-linux-musl",
+        ("linux", "aarch64") => "aarch64-unknown-linux-musl",
         _ => return None,
     };
-    Some(format!("forgehub-{version}-{triple}.tar.gz"))
+    Some(format!("forgehub-v{version}-{triple}.tar.gz"))
 }
 
 /// This machine's release archive name, when one exists.
@@ -156,6 +156,8 @@ pub fn cmd_self_check(archive: Option<&Path>, sums_path: Option<&Path>, json: bo
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("cannot read the sums file {}", path.display()))?;
         sums = Some(parse_sums(&text));
+    } else if crate::cloud::OFFLINE.load(std::sync::atomic::Ordering::Relaxed) {
+        sums_note = Some("offline: skipped checksum fetch (--offline)".to_string());
     } else {
         match fetch_sums(&sums_url(version)) {
             Ok(text) => sums = Some(parse_sums(&text)),
@@ -258,11 +260,11 @@ mod tests {
     fn asset_names_cover_the_published_platforms_only() {
         assert_eq!(
             asset_name_for("linux", "x86_64", "0.1.6").as_deref(),
-            Some("forgehub-0.1.6-x86_64-unknown-linux-gnu.tar.gz")
+            Some("forgehub-v0.1.6-x86_64-unknown-linux-musl.tar.gz")
         );
         assert_eq!(
             asset_name_for("linux", "aarch64", "0.1.6").as_deref(),
-            Some("forgehub-0.1.6-aarch64-unknown-linux-gnu.tar.gz")
+            Some("forgehub-v0.1.6-aarch64-unknown-linux-musl.tar.gz")
         );
         assert_eq!(asset_name_for("windows", "x86_64", "0.1.6"), None);
         assert_eq!(asset_name_for("macos", "aarch64", "0.1.6"), None);

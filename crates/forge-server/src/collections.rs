@@ -109,6 +109,7 @@ async fn resolve_collection(
         .users
         .by_username(owner)
         .await?
+        .filter(|u| u.deleted_at.is_none() && u.disabled_at.is_none())
         .ok_or_else(collection_not_found)?;
     let row = state
         .repos
@@ -314,17 +315,11 @@ async fn add_item(
     // private snippet is impossible even by guessing its name,
     // because resolve_readable answers the same 404.
     let resolved = resolve_readable(&state, &sowner, &sname, Some(&ctx.0.user)).await?;
-    let count = state.repos.collections.item_count(row.id).await?;
-    if count >= MAX_ITEMS_PER_COLLECTION {
-        return Err(ApiError::validation(format!(
-            "Collection item limit reached ({MAX_ITEMS_PER_COLLECTION} per collection)"
-        )));
-    }
     let now = now_iso();
-    state
+    let added = state
         .repos
         .collections
-        .add_item(row.id, resolved.snippet.id, &now)
+        .add_item(row.id, resolved.snippet.id, MAX_ITEMS_PER_COLLECTION, &now)
         .await
         .map_err(|e| match e {
             crate::repo::RepoError::Conflict(_) => ApiError::new(
@@ -334,6 +329,11 @@ async fn add_item(
             ),
             other => ApiError::from(other),
         })?;
+    if !added {
+        return Err(ApiError::validation(format!(
+            "Collection item limit reached ({MAX_ITEMS_PER_COLLECTION} per collection)"
+        )));
+    }
     state.repos.collections.touch(row.id, &now).await?;
     Ok((
         StatusCode::CREATED,
@@ -398,19 +398,23 @@ async fn reorder_items(
     let req = body(result)?;
     let row = resolve_own_collection(&state, &ctx, &owner, &name).await?;
     let current = state.repos.collections.items(row.id).await?;
-    if req.items.len() != current.len() {
+    let visible: Vec<&CollectionItemRow> = current
+        .iter()
+        .filter(|item| item_readable(item, Some(&ctx.0.user)))
+        .collect();
+    if req.items.len() != visible.len() {
         return Err(ApiError::validation(
-            "Reorder must list every current item exactly once",
+            "Reorder must list every visible item exactly once",
         ));
     }
-    let mut ids: Vec<i64> = Vec::with_capacity(req.items.len());
+    let mut ids: Vec<i64> = Vec::with_capacity(current.len());
     for refr in &req.items {
         let (so, sn) = refr.split_once('/').ok_or_else(|| {
             ApiError::validation(format!("Item `{refr}` must be in owner/name form"))
         })?;
-        let item = current
+        let item = visible
             .iter()
-            .find(|i| i.owner_username == so && i.name == sn)
+            .find(|i| i.owner_username.eq_ignore_ascii_case(so) && i.name == sn)
             .ok_or_else(|| {
                 ApiError::validation(format!("Item `{refr}` is not in the collection"))
             })?;
@@ -420,6 +424,11 @@ async fn reorder_items(
             )));
         }
         ids.push(item.snippet_id);
+    }
+    for item in &current {
+        if !ids.contains(&item.snippet_id) {
+            ids.push(item.snippet_id);
+        }
     }
     state.repos.collections.set_order(row.id, &ids).await?;
     let now = now_iso();

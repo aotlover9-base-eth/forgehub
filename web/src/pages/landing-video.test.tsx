@@ -86,6 +86,8 @@ describe('LandingPage (Observe scene)', () => {
     expect(loop!.loop).toBe(true);
     expect(loop!.playsInline).toBe(true);
     expect(loop!.getAttribute('poster')).toBe('/video/poster.png');
+    const sources = Array.from(loop!.querySelectorAll('source')).map((s) => s.getAttribute('src'));
+    expect(sources).toEqual(['/video/intro-1080p.mp4', '/video/intro-1080p.webm']);
   });
 
   it('shows the poster still instead of the loop under reduced motion', () => {

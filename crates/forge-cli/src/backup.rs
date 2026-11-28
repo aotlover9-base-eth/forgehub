@@ -27,9 +27,15 @@ fn octal(value: u64, width: usize) -> String {
     format!("{value:0width$o}", width = width - 1) + "\0"
 }
 
-fn write_header(out: &mut Vec<u8>, name: &str, size: usize) {
+fn write_header(out: &mut Vec<u8>, name: &str, size: usize) -> Result<()> {
     let mut header = [0u8; 512];
     let name_bytes = name.as_bytes();
+    if name_bytes.len() > 100 {
+        anyhow::bail!(
+            "tar entry name `{name}` exceeds 100-byte ustar limit ({} bytes)",
+            name_bytes.len()
+        );
+    }
     header[..name_bytes.len()].copy_from_slice(name_bytes);
     let fields: [(usize, String); 6] = [
         (100, octal(0o644, 8)),        // mode
@@ -49,20 +55,20 @@ fn write_header(out: &mut Vec<u8>, name: &str, size: usize) {
     let checksum_text = format!("{checksum:06o}\0 ");
     header[148..148 + checksum_text.len()].copy_from_slice(checksum_text.as_bytes());
     out.extend_from_slice(&header);
+    Ok(())
 }
 
 /// Serialise entries to a ustar archive.
-#[must_use]
-pub fn write_tar(entries: &[TarEntry]) -> Vec<u8> {
+pub fn write_tar(entries: &[TarEntry]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     for entry in entries {
-        write_header(&mut out, &entry.name, entry.data.len());
+        write_header(&mut out, &entry.name, entry.data.len())?;
         out.extend_from_slice(&entry.data);
         let pad = (512 - (entry.data.len() % 512)) % 512;
         out.extend(std::iter::repeat_n(0u8, pad));
     }
     out.extend(std::iter::repeat_n(0u8, 1024));
-    out
+    Ok(out)
 }
 
 fn parse_octal(bytes: &[u8]) -> Option<u64> {
@@ -86,9 +92,28 @@ pub fn read_tar(data: &[u8]) -> Result<Vec<TarEntry>> {
         if header.iter().all(|b| *b == 0) {
             break;
         }
+        let expected_sum = parse_octal(&header[148..156]).context("parsing tar header checksum")?;
+        let computed_sum: u64 = header
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                if (148..156).contains(&i) {
+                    u64::from(b' ')
+                } else {
+                    u64::from(*b)
+                }
+            })
+            .sum();
+        if expected_sum != computed_sum {
+            anyhow::bail!("corrupted tar header checksum");
+        }
         let name_end = header[..100].iter().position(|b| *b == 0).unwrap_or(100);
         let name = String::from_utf8_lossy(&header[..name_end]).into_owned();
-        if name.is_empty() || name.starts_with('/') || name.split('/').any(|p| p == "..") {
+        if name.is_empty()
+            || name.starts_with('/')
+            || name.starts_with('\\')
+            || name.split(['/', '\\']).any(|p| p == "..")
+        {
             return Err(CliError::failure(format!(
                 "forgehub: unsafe path in archive: `{name}`\n  what: archive entries must be relative and stay inside the ForgeHub home\n  fix: restore a backup produced by `fg backup`"
             ))
@@ -126,7 +151,12 @@ struct Manifest {
 /// holds settings only, and credentials live outside the `ForgeHub`
 /// home (Step 11) and are never read here.
 /// Returns the archive path.
-pub fn cmd_backup(store: &Store, name: Option<&str>, out: Option<&str>) -> Result<PathBuf> {
+pub fn cmd_backup(
+    store: &Store,
+    name: Option<&str>,
+    out: Option<&str>,
+    json: bool,
+) -> Result<PathBuf> {
     let timestamp = forge_core::vars::builtins()
         .get("TIMESTAMP")
         .cloned()
@@ -184,13 +214,16 @@ pub fn cmd_backup(store: &Store, name: Option<&str>, out: Option<&str>) -> Resul
         },
     );
     let count = entries.len() - 1;
-    std::fs::write(&out_path, write_tar(&entries))
+    let tar_bytes = write_tar(&entries)?;
+    std::fs::write(&out_path, tar_bytes)
         .with_context(|| format!("writing {}", out_path.display()))?;
-    println!(
-        "Wrote {} ({} files: config + snippets)",
-        out_path.display(),
-        count
-    );
+    if !json {
+        println!(
+            "Wrote {} ({} files: config + snippets)",
+            out_path.display(),
+            count
+        );
+    }
     Ok(out_path)
 }
 
@@ -216,7 +249,12 @@ pub fn newest_backup(store: &Store) -> Option<PathBuf> {
 /// `fg restore` - verify an archive against its manifest, then write
 /// the snippets back (and the config only with `with_config`).
 /// Returns the number of snippets restored.
-pub fn cmd_restore(store: &Store, archive: &PathBuf, with_config: bool) -> Result<usize> {
+pub fn cmd_restore(
+    store: &Store,
+    archive: &std::path::Path,
+    with_config: bool,
+    json: bool,
+) -> Result<usize> {
     let data = std::fs::read(archive).with_context(|| format!("reading {}", archive.display()))?;
     let entries = read_tar(&data)?;
     let manifest_entry = entries
@@ -269,12 +307,20 @@ pub fn cmd_restore(store: &Store, archive: &PathBuf, with_config: bool) -> Resul
             store.save(&snippet)?;
             restored += 1;
         } else if entry.name == "config.yaml" && with_config {
+            let text = std::str::from_utf8(&entry.data)
+                .context("restored config.yaml is not valid UTF-8")?;
+            let _: crate::store::Config = serde_yaml::from_str(text)
+                .context("restored config.yaml failed Config schema validation")?;
             std::fs::write(store.config_path(), &entry.data)
                 .with_context(|| format!("writing {}", store.config_path().display()))?;
-            println!("Restored config.yaml");
+            if !json {
+                println!("Restored config.yaml");
+            }
         }
     }
-    println!("Restored {restored} snippet(s) from {}", archive.display());
+    if !json {
+        println!("Restored {restored} snippet(s) from {}", archive.display());
+    }
     Ok(restored)
 }
 
@@ -294,7 +340,7 @@ mod tests {
                 data: vec![7u8; 1500],
             },
         ];
-        let parsed = read_tar(&write_tar(&entries)).unwrap();
+        let parsed = read_tar(&write_tar(&entries).unwrap()).unwrap();
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0].data, b"hello");
         assert_eq!(parsed[1].data.len(), 1500);
@@ -306,7 +352,7 @@ mod tests {
             name: "../evil".into(),
             data: b"x".to_vec(),
         }];
-        assert!(read_tar(&write_tar(&entries)).is_err());
+        assert!(read_tar(&write_tar(&entries).unwrap()).is_err());
     }
 
     #[test]
@@ -314,8 +360,20 @@ mod tests {
         let mut bytes = write_tar(&[TarEntry {
             name: "a".into(),
             data: b"hello world".to_vec(),
-        }]);
+        }])
+        .unwrap();
         bytes.truncate(520);
+        assert!(read_tar(&bytes).is_err());
+    }
+
+    #[test]
+    fn tar_wrong_checksum_is_rejected() {
+        let mut bytes = write_tar(&[TarEntry {
+            name: "a.txt".into(),
+            data: b"hello".to_vec(),
+        }])
+        .unwrap();
+        bytes[0] = b'z';
         assert!(read_tar(&bytes).is_err());
     }
 }

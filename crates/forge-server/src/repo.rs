@@ -1,4 +1,4 @@
-//! Repository traits and their SQLite implementations.
+//! Repository traits and their `SQLite` implementations.
 //!
 //! Handlers depend on the traits, never on SQL (ADR 0002), so a
 //! Postgres implementation can replace `SqliteStore` later. Versions
@@ -643,8 +643,16 @@ pub trait CollectionRepo: Send + Sync {
     async fn items(&self, collection_id: i64) -> RepoResult<Vec<CollectionItemRow>>;
     /// Item count.
     async fn item_count(&self, collection_id: i64) -> RepoResult<i64>;
-    /// Append a snippet at the end; `Conflict` if already present.
-    async fn add_item(&self, collection_id: i64, snippet_id: i64, now: &str) -> RepoResult<()>;
+    /// Append a snippet at the end up to `max_items`; `Ok(false)` when
+    /// the collection already has at least `max_items`; `Conflict` if
+    /// already present.
+    async fn add_item(
+        &self,
+        collection_id: i64,
+        snippet_id: i64,
+        max_items: i64,
+        now: &str,
+    ) -> RepoResult<bool>;
     /// Remove a snippet; false when it was not an item.
     async fn remove_item(&self, collection_id: i64, snippet_id: i64) -> RepoResult<bool>;
     /// Rewrite positions to the given snippet-id order. The
@@ -672,8 +680,8 @@ pub trait CollectionRepo: Send + Sync {
     /// Revoke a link (idempotent per row: false when already
     /// revoked or not part of the collection).
     async fn revoke_share_link(&self, id: i64, collection_id: i64, now: &str) -> RepoResult<bool>;
-    /// Count of unrevoked links for a collection (limit checks).
-    async fn active_share_link_count(&self, collection_id: i64) -> RepoResult<i64>;
+    /// Count of unrevoked, unexpired links for a collection (limit checks).
+    async fn active_share_link_count(&self, collection_id: i64, now: &str) -> RepoResult<i64>;
 }
 
 /// One activity-log row (Peak C7). `detail` is a small JSON
@@ -795,7 +803,7 @@ pub struct Repos {
 }
 
 impl Repos {
-    /// Build all repositories over one SQLite pool.
+    /// Build all repositories over one `SQLite` pool.
     #[must_use]
     pub fn sqlite(pool: SqlitePool) -> Self {
         let store = std::sync::Arc::new(SqliteStore { pool });
@@ -814,7 +822,7 @@ impl Repos {
     }
 }
 
-/// The SQLite implementation of every repository trait.
+/// The `SQLite` implementation of every repository trait.
 #[derive(Clone)]
 pub struct SqliteStore {
     pool: SqlitePool,
@@ -1693,15 +1701,24 @@ impl SnippetRepo for SqliteStore {
         let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new("");
         if let Some(match_query) = match_query {
             qb.push(
-                "SELECT s.* FROM snippets_fts f JOIN snippets s ON s.id = f.rowid \
+                "SELECT s.* FROM snippets_fts f \
+                 JOIN snippets s ON s.id = f.rowid \
+                 JOIN users u ON u.id = s.owner_id \
                  WHERE f.snippets_fts MATCH ",
             );
             qb.push_bind(match_query.to_string());
             qb.push(" AND ");
         } else {
-            qb.push("SELECT s.* FROM snippets s WHERE ");
+            qb.push(
+                "SELECT s.* FROM snippets s \
+                 JOIN users u ON u.id = s.owner_id \
+                 WHERE ",
+            );
         }
-        qb.push("s.visibility = 'public' AND s.hidden_at IS NULL AND s.deleted_at IS NULL");
+        qb.push(
+            "s.visibility = 'public' AND s.hidden_at IS NULL AND s.deleted_at IS NULL \
+             AND u.deleted_at IS NULL AND u.disabled_at IS NULL",
+        );
         if let Some(owner_id) = owner_id {
             qb.push(" AND s.owner_id = ");
             qb.push_bind(owner_id);
@@ -1734,7 +1751,9 @@ impl SnippetRepo for SqliteStore {
         Ok(sqlx::query_as::<_, (String, i64)>(
             "SELECT t.tag, COUNT(*) AS c FROM snippet_tags t \
              JOIN snippets s ON s.id = t.snippet_id \
+             JOIN users u ON u.id = s.owner_id \
              WHERE s.visibility = 'public' AND s.hidden_at IS NULL AND s.deleted_at IS NULL \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
              GROUP BY t.tag ORDER BY c DESC, t.tag ASC LIMIT ?1",
         )
         .bind(limit)
@@ -1744,8 +1763,11 @@ impl SnippetRepo for SqliteStore {
 
     async fn explore_recent(&self, limit: i64, offset: i64) -> RepoResult<Vec<SnippetRow>> {
         Ok(sqlx::query_as::<_, SnippetRow>(
-            "SELECT * FROM snippets WHERE visibility = 'public' AND hidden_at IS NULL \
-             AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT ?1 OFFSET ?2",
+            "SELECT s.* FROM snippets s \
+             JOIN users u ON u.id = s.owner_id \
+             WHERE s.visibility = 'public' AND s.hidden_at IS NULL AND s.deleted_at IS NULL \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
+             ORDER BY s.updated_at DESC, s.id DESC LIMIT ?1 OFFSET ?2",
         )
         .bind(limit)
         .bind(offset)
@@ -1761,8 +1783,10 @@ impl SnippetRepo for SqliteStore {
     ) -> RepoResult<Vec<SnippetRow>> {
         Ok(sqlx::query_as::<_, SnippetRow>(
             "SELECT s.* FROM snippets s \
+             JOIN users u ON u.id = s.owner_id \
              LEFT JOIN stars st ON st.snippet_id = s.id AND st.created_at >= ?1 \
              WHERE s.visibility = 'public' AND s.hidden_at IS NULL AND s.deleted_at IS NULL \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
              GROUP BY s.id ORDER BY COUNT(st.snippet_id) DESC, s.star_count DESC, s.updated_at DESC \
              LIMIT ?2 OFFSET ?3",
         )
@@ -1780,10 +1804,13 @@ impl SnippetRepo for SqliteStore {
         limit: i64,
     ) -> RepoResult<Vec<SnippetRow>> {
         Ok(sqlx::query_as::<_, SnippetRow>(
-            "SELECT * FROM snippets WHERE forked_from_snippet_id = ?1 \
-             AND hidden_at IS NULL AND deleted_at IS NULL \
-             AND (visibility = 'public' OR owner_id = ?2) \
-             ORDER BY created_at DESC, id DESC LIMIT ?3",
+            "SELECT s.* FROM snippets s \
+             JOIN users u ON u.id = s.owner_id \
+             WHERE s.forked_from_snippet_id = ?1 \
+               AND s.hidden_at IS NULL AND s.deleted_at IS NULL \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
+               AND (s.visibility = 'public' OR s.owner_id = ?2) \
+             ORDER BY s.created_at DESC, s.id DESC LIMIT ?3",
         )
         .bind(snippet_id)
         .bind(viewer_id.unwrap_or(-1))
@@ -1799,9 +1826,12 @@ impl SnippetRepo for SqliteStore {
         offset: i64,
     ) -> RepoResult<Vec<SnippetRow>> {
         Ok(sqlx::query_as::<_, SnippetRow>(
-            "SELECT s.* FROM stars st JOIN snippets s ON s.id = st.snippet_id \
+            "SELECT s.* FROM stars st \
+             JOIN snippets s ON s.id = st.snippet_id \
+             JOIN users u ON u.id = s.owner_id \
              WHERE st.user_id = ?1 AND s.deleted_at IS NULL AND s.hidden_at IS NULL \
-             AND (s.visibility IN ('public', 'unlisted') OR s.owner_id = ?1) \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
+               AND (s.visibility IN ('public', 'unlisted') OR s.owner_id = ?1) \
              ORDER BY st.created_at DESC, s.id DESC LIMIT ?2 OFFSET ?3",
         )
         .bind(user_id)
@@ -2102,6 +2132,7 @@ impl CollectionRepo for SqliteStore {
              JOIN snippets s ON s.id = ci.snippet_id \
              JOIN users u ON u.id = s.owner_id \
              WHERE ci.collection_id = ?1 \
+               AND u.deleted_at IS NULL AND u.disabled_at IS NULL \
              ORDER BY ci.position ASC, ci.snippet_id ASC",
         )
         .bind(collection_id)
@@ -2118,24 +2149,58 @@ impl CollectionRepo for SqliteStore {
         )
     }
 
-    async fn add_item(&self, collection_id: i64, snippet_id: i64, now: &str) -> RepoResult<()> {
-        let next: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(position), -1) + 1 FROM collection_items WHERE collection_id = ?1",
-        )
-        .bind(collection_id)
-        .fetch_one(&self.pool)
-        .await?;
-        sqlx::query(
-            "INSERT INTO collection_items (collection_id, snippet_id, position, added_at) VALUES (?1, ?2, ?3, ?4)",
-        )
-        .bind(collection_id)
-        .bind(snippet_id)
-        .bind(next)
-        .bind(now)
-        .execute(&self.pool)
-        .await
-        .map_err(map_unique)?;
-        Ok(())
+    async fn add_item(
+        &self,
+        collection_id: i64,
+        snippet_id: i64,
+        max_items: i64,
+        now: &str,
+    ) -> RepoResult<bool> {
+        let mut conn = self.pool.acquire().await?;
+        sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+        let res: RepoResult<bool> = async {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM collection_items WHERE collection_id = ?1",
+            )
+            .bind(collection_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            if count >= max_items {
+                return Ok(false);
+            }
+            let next: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM collection_items WHERE collection_id = ?1",
+            )
+            .bind(collection_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            sqlx::query(
+                "INSERT INTO collection_items (collection_id, snippet_id, position, added_at) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(collection_id)
+            .bind(snippet_id)
+            .bind(next)
+            .bind(now)
+            .execute(&mut *conn)
+            .await
+            .map_err(map_unique)?;
+            Ok(true)
+        }
+        .await;
+        match res {
+            Ok(true) => {
+                sqlx::query("COMMIT").execute(&mut *conn).await?;
+                Ok(true)
+            }
+            Ok(false) => {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                Ok(false)
+            }
+            Err(e) => {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                Err(e)
+            }
+        }
     }
 
     async fn remove_item(&self, collection_id: i64, snippet_id: i64) -> RepoResult<bool> {
@@ -2233,10 +2298,12 @@ impl CollectionRepo for SqliteStore {
         let Some(collection) = collection else {
             return Ok(None);
         };
-        let owner = sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE id = ?1")
-            .bind(collection.owner_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let owner = sqlx::query_as::<_, UserRow>(
+            "SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL AND disabled_at IS NULL",
+        )
+        .bind(collection.owner_id)
+        .fetch_optional(&self.pool)
+        .await?;
         Ok(owner.map(|o| (link, collection, o)))
     }
 
@@ -2253,11 +2320,13 @@ impl CollectionRepo for SqliteStore {
         Ok(res.rows_affected() > 0)
     }
 
-    async fn active_share_link_count(&self, collection_id: i64) -> RepoResult<i64> {
+    async fn active_share_link_count(&self, collection_id: i64, now: &str) -> RepoResult<i64> {
         Ok(sqlx::query_scalar(
-            "SELECT COUNT(*) FROM collection_share_links WHERE collection_id = ?1 AND revoked_at IS NULL",
+            "SELECT COUNT(*) FROM collection_share_links \
+             WHERE collection_id = ?1 AND revoked_at IS NULL AND expires_at > ?2",
         )
         .bind(collection_id)
+        .bind(now)
         .fetch_one(&self.pool)
         .await?)
     }

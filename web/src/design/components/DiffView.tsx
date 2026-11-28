@@ -21,10 +21,10 @@ export function DiffView({ diff }: { diff: string }) {
         const text = kind === 'add' || kind === 'remove' ? line.slice(1) : line;
         return (
           <div className={`fh-diff__row fh-diff__row--${kind}`} key={i} role="row">
-            <span className="fh-diff__gutter" aria-hidden="true">
+            <span className="fh-diff__gutter" role="cell" aria-hidden="true">
               {gutter}
             </span>
-            <code className="fh-diff__text">{text === '' ? ' ' : text}</code>
+            <code className="fh-diff__text" role="cell">{text === '' ? ' ' : text}</code>
           </div>
         );
       })}

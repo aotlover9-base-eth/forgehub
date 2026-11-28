@@ -284,8 +284,8 @@ export default function LandingPage() {
               poster="/video/poster.png"
               aria-label={m.landing.loopAria}
             >
-              <source src="/video/hero-loop.mp4" type="video/mp4" />
-              <source src="/video/hero-loop.webm" type="video/webm" />
+              <source src="/video/intro-1080p.mp4" type="video/mp4" />
+              <source src="/video/intro-1080p.webm" type="video/webm" />
             </video>
           )}
           <figcaption className="observe-loop-caption">{m.landing.loopCaption}</figcaption>

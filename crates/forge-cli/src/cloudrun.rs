@@ -48,7 +48,11 @@ pub struct RunRef {
 pub fn parse_reference(text: &str) -> RunRef {
     let (head, version) = match text.rsplit_once('@') {
         Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) => {
-            (head, tail.parse::<i64>().ok())
+            if let Ok(v) = tail.parse::<i64>() {
+                (head, Some(v))
+            } else {
+                (text, None)
+            }
         }
         _ => (text, None),
     };
@@ -702,8 +706,8 @@ pub fn run_fetched(
         None
     };
     let cli_values = forge_core::vars::parse_assignments(&args.assignments)?;
-    let values = resolve_or_prompt(&fetched.snippet, &cli_values, stdin, prompt::stdin_is_tty())?;
     if args.dry_run {
+        let _values = crate::cmds::resolve_known_for_dry_run(&fetched.snippet, &cli_values)?;
         if args.json {
             println!(
                 "{}",
@@ -724,6 +728,7 @@ pub fn run_fetched(
         }
         return Ok(0);
     }
+    let values = resolve_or_prompt(&fetched.snippet, &cli_values, stdin, prompt::stdin_is_tty())?;
     // Confirmation.
     if !confirm_run(
         stdin,
@@ -828,9 +833,9 @@ pub fn suggestions(store: &Store, stdin: &mut impl BufRead, name: &str) -> Vec<S
         .collect();
     scored.sort();
     let mut out: Vec<String> = scored.into_iter().map(|(_, n)| n).take(3).collect();
-    if out.len() < 3 {
+    if out.len() < 3 && !crate::cloud::OFFLINE.load(std::sync::atomic::Ordering::Relaxed) {
         if let Ok(sess) = session(store, stdin, None) {
-            let encoded = name.replace(' ', "%20");
+            let encoded = crate::sync::url_encode(name);
             if let Ok((_, body, _)) = sess.client.get(
                 &format!("/search?q={encoded}&limit=3"),
                 Some(&sess.entry.token),
@@ -1040,26 +1045,46 @@ pub fn cmd_trust_revoke(store: &Store, reference: &str, json: bool) -> Result<i3
 /// exact piece of content without running it. The fetched
 /// content is shown (card) and confirmed under the same rules
 /// as a run; the approval is recorded only after confirmation.
+fn parse_trust_pin(reference: &str) -> Result<(String, Option<String>, Option<i64>)> {
+    match reference.rsplit_once('@') {
+        Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) => {
+            let v = tail.parse::<i64>().map_err(|_| {
+                CliError::failure(format!("forgehub: invalid version pin `@{tail}`"))
+            })?;
+            Ok((head.to_string(), None, Some(v)))
+        }
+        Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_hexdigit()) => {
+            if tail.len() < 8 {
+                return Err(CliError::failure(format!(
+                    "forgehub: hash pin `@{tail}` is too short (expected at least 8 hex characters)"
+                ))
+                .into());
+            }
+            Ok((head.to_string(), Some(tail.to_lowercase()), None))
+        }
+        _ => Ok((reference.to_string(), None, None)),
+    }
+}
+
 pub fn cmd_trust_add(
     store: &Store,
     stdin: &mut impl BufRead,
     reference: &str,
     json: bool,
 ) -> Result<i32> {
-    // Split the pin: @<digits> = version, @<hex> = hash.
-    let (head, pin_hash, pin_version) = match reference.rsplit_once('@') {
-        Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) => {
-            (head.to_string(), None, tail.parse::<i64>().ok())
-        }
-        Some((head, tail)) if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_hexdigit()) => {
-            (head.to_string(), Some(tail.to_lowercase()), None)
-        }
-        _ => (reference.to_string(), None, None),
-    };
+    let (head, pin_hash, pin_version) = parse_trust_pin(reference)?;
     let refr = parse_reference(&head);
     let sess = session(store, stdin, None)?;
     let owner = refr.owner.clone().unwrap_or_else(|| sess.username.clone());
-    let fetched = fetch_and_cache(store, &sess, &owner, &refr.name, pin_version, false)?;
+    // Verify hash before caching if `@<hash>` was pinned.
+    let fetched = fetch_and_cache(
+        store,
+        &sess,
+        &owner,
+        &refr.name,
+        pin_version,
+        pin_hash.is_some(),
+    )?;
     if let Some(want) = &pin_hash {
         if !fetched.hash.starts_with(want.as_str()) {
             return Err(CliError::failure(format!(
@@ -1068,6 +1093,15 @@ pub fn cmd_trust_add(
             ))
             .into());
         }
+        let _ = cache_put(
+            store,
+            &owner,
+            &refr.name,
+            fetched.version,
+            &fetched.hash,
+            &fetched.visibility,
+            &fetched.body,
+        );
     }
     let own = sess.username == fetched.owner;
     if !prompt::stdin_is_tty() {
@@ -1084,7 +1118,20 @@ pub fn cmd_trust_add(
         prompt::ask_typed_yes(stdin, "Trust this exact content for future runs?")
     };
     if !confirmed {
-        println!("Not trusted.");
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "owner": fetched.owner,
+                    "name": fetched.name,
+                    "version": fetched.version,
+                    "hash": fetched.hash,
+                    "trusted": false,
+                })
+            );
+        } else {
+            println!("Not trusted.");
+        }
         return Ok(2);
     }
     let db = TrustDb::open(&store.trust_db_path())?;

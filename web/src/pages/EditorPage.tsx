@@ -55,7 +55,7 @@ type InitialValues = {
 export default function EditorPage() {
   const params = useParams<{ owner: string; name: string }>();
   const editing = params.owner !== undefined && params.name !== undefined;
-  const existing = useSnippet(params.owner ?? '', params.name ?? '');
+  const existing = useSnippet(params.owner ?? '', params.name ?? '', editing);
   const navigate = useNavigate();
 
   if (!editing) {
@@ -139,6 +139,12 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   // blocker is a function so it reads this ref at navigation
   // time (a state flag would race the blocker's own update).
   const allowLeave = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    };
+  }, []);
   const navigateAfterSave = (path: string) => {
     allowLeave.current = true;
     navigate(path, { replace: true });
@@ -146,8 +152,11 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   /** Save success: flash the inline check on the save
    * button for a beat, then leave (A6). */
   const succeedSave = (path: string) => {
+    allowLeave.current = true;
     setJustSaved(true);
-    window.setTimeout(() => navigateAfterSave(path), 500);
+    setBase({ name, description, visibility, tags, body, mode });
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => navigateAfterSave(path), 500);
   };
 
   // Unsaved-changes guard: router navigation + tab close.
@@ -162,7 +171,9 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   // Debounced server validation (the live panel).
   const validate = useValidate();
   const validateMutate = validate.mutate;
+  const emptyNewDraft = !editing && name === '' && body === '';
   useEffect(() => {
+    if (emptyNewDraft) return;
     const timer = window.setTimeout(() => {
       setValidating(true);
       validateMutate(
@@ -177,7 +188,7 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
       );
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [name, body, mode, validateMutate]);
+  }, [emptyNewDraft, name, body, mode, validateMutate]);
 
   // Debounced name availability (new snippets only).
   const [debouncedName, setDebouncedName] = useState('');
@@ -187,17 +198,19 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   }, [name]);
   const availability = useNameAvailability(me.data?.username, debouncedName, !editing);
 
+  const activeValidation = emptyNewDraft ? null : validation;
+  const activeValidating = emptyNewDraft ? false : validating;
   const bodyBytes = useMemo(() => new TextEncoder().encode(body).length, [body]);
   const overSize = bodyBytes > MAX_BODY_BYTES;
   const nameIssue = snippetNameIssue(name);
-  const secrets = validation?.secret_findings ?? [];
+  const secrets = activeValidation?.secret_findings ?? [];
   const saveBlocked =
     name.length === 0 ||
     !!nameIssue ||
     (!editing && availability.data === 'taken') ||
     overSize ||
     secrets.length > 0 ||
-    validation?.valid === false ||
+    activeValidation?.valid === false ||
     body.trim() === '';
 
   const create = useCreateSnippet();
@@ -239,32 +252,49 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
     const s = existing;
     const metaChanged =
       description !== s.description || visibility !== s.visibility || JSON.stringify(tags) !== JSON.stringify(s.tags);
+    const visibilityChanged = visibility !== s.visibility;
     const bodyChanged = body !== s.body;
-    const afterMeta = () => {
-      if (!bodyChanged) {
+    if (!bodyChanged) {
+      if (metaChanged) {
+        patch.mutate(
+          { owner: s.owner, name: s.name, patch: { description, visibility, tags } },
+          {
+            onSuccess: () => {
+              toast({ message: m.editor.savedPlain });
+              succeedSave(`/${s.owner}/${s.name}`);
+            },
+            onError: onSaveError,
+          },
+        );
+      } else {
         toast({ message: m.editor.savedPlain });
         succeedSave(`/${s.owner}/${s.name}`);
-        return;
       }
-      update.mutate(
-        { owner: s.owner, name: s.name, ifMatch: s.version, input },
-        {
-          onSuccess: (saved) => {
+      return;
+    }
+    update.mutate(
+      { owner: s.owner, name: s.name, ifMatch: s.version, input },
+      {
+        onSuccess: (saved) => {
+          if (visibilityChanged) {
+            patch.mutate(
+              { owner: saved.owner, name: saved.name, patch: { visibility } },
+              {
+                onSuccess: () => {
+                  toast({ message: fmt(m.editor.savedVersion, { version: saved.version }) });
+                  succeedSave(`/${saved.owner}/${saved.name}`);
+                },
+                onError: onSaveError,
+              },
+            );
+          } else {
             toast({ message: fmt(m.editor.savedVersion, { version: saved.version }) });
             succeedSave(`/${saved.owner}/${saved.name}`);
-          },
-          onError: onSaveError,
+          }
         },
-      );
-    };
-    if (metaChanged) {
-      patch.mutate(
-        { owner: s.owner, name: s.name, patch: { description, visibility, tags } },
-        { onSuccess: afterMeta, onError: onSaveError },
-      );
-    } else {
-      afterMeta();
-    }
+        onError: onSaveError,
+      },
+    );
   };
 
   const overwriteConflict = () => {
@@ -385,7 +415,7 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   const panel = (
     <Card variant="outlined">
       <h2 style={{ marginTop: 0 }}>{m.editor.checks}</h2>
-      {validating && !validation ? <p>{m.editor.checking}</p> : null}
+      {activeValidating && !activeValidation ? <p>{m.editor.checking}</p> : null}
       {secrets.length > 0 ? (
         <div role="alert">
           <p style={{ color: 'var(--md-sys-color-error)', fontWeight: 500 }}>
@@ -400,11 +430,11 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
           </ul>
         </div>
       ) : null}
-      {validation && !validation.valid && secrets.length === 0 ? (
+      {activeValidation && !activeValidation.valid && secrets.length === 0 ? (
         <div role="alert">
           <p style={{ fontWeight: 500 }}>{m.editor.problemsTitle}</p>
           <ul>
-            {validation.errors.map((err, i) => (
+            {activeValidation.errors.map((err, i) => (
               <li key={i}>
                 {err.line ? fmt(m.editor.errorLine, { line: err.line }) : ''}
                 {err.message}
@@ -413,33 +443,33 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
           </ul>
         </div>
       ) : null}
-      {validation?.valid ? <p>{m.editor.validReady}</p> : null}
-      {validation?.summary ? (
+      {activeValidation?.valid ? <p>{m.editor.validReady}</p> : null}
+      {activeValidation?.summary ? (
         <ul style={{ paddingLeft: 'var(--fh-space-4)' }}>
           <li>
-            {validation.summary.mode === 'steps'
-              ? fmt(m.editor.stepsCount, { count: validation.summary.steps_count })
+            {activeValidation.summary.mode === 'steps'
+              ? fmt(m.editor.stepsCount, { count: activeValidation.summary.steps_count })
               : fmt(m.editor.linesCount, { count: body.split('\n').length })}
           </li>
           <li>
             {fmt(m.editor.sizeLine, { size: bodyBytes.toLocaleString(), max: MAX_BODY_BYTES.toLocaleString() })}{overSize ? m.editor.tooLargeSuffix : ''}
           </li>
-          {validation.summary.uses_sudo ? <li>{m.editor.usesSudo}</li> : null}
-          {validation.summary.variables.length > 0 ? (
+          {activeValidation.summary.uses_sudo ? <li>{m.editor.usesSudo}</li> : null}
+          {activeValidation.summary.variables.length > 0 ? (
             <li>
               {m.editor.variablesLabel}{' '}
-              {validation.summary.variables.map((v) => (
+              {activeValidation.summary.variables.map((v) => (
                 <Chip key={v} label={v} />
               ))}
             </li>
           ) : null}
         </ul>
       ) : null}
-      {validation?.summary?.parameters && validation.summary.parameters.length > 0 ? (
+      {activeValidation?.summary?.parameters && activeValidation.summary.parameters.length > 0 ? (
         <div>
           <p style={{ fontWeight: 500 }}>{m.editor.parametersTitle}</p>
           <ul style={{ paddingLeft: 'var(--fh-space-4)' }}>
-            {validation.summary.parameters.map((p) => (
+            {activeValidation.summary.parameters.map((p) => (
               <li key={p.name}>
                 <code>{p.name}</code> <Chip label={p.type} />
                 {p.required ? m.editor.paramRequired : ''}
@@ -455,11 +485,11 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
           </p>
         </div>
       ) : null}
-      {validation?.summary && validation.summary.lint_warnings.length > 0 ? (
+      {activeValidation?.summary && activeValidation.summary.lint_warnings.length > 0 ? (
         <div>
           <p style={{ fontWeight: 500 }}>{m.editor.warningsTitle}</p>
           <ul>
-            {validation.summary.lint_warnings.map((w, i) => (
+            {activeValidation.summary.lint_warnings.map((w, i) => (
               <li key={i}>
                 <Icon name="warning" /> {fmt(m.editor.lintLine, { line: w.line, message: w.message })}
               </li>
@@ -569,7 +599,7 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
           }}
           placeholder={mode === 'script' ? 'sudo apt-get update\nsudo apt-get install -y curl git' : 'name: my-snippet\nsteps:\n  - run: echo hello'}
           rows={14}
-          wrap={wrap ? 'soft' : 'off'}
+          wrap={wrap && !showLines ? 'soft' : 'off'}
           style={{
             flex: 1,
             border: 'none',
@@ -580,7 +610,8 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
             lineHeight: 'var(--md-sys-typescale-body-medium-line-height)',
             padding: 'var(--fh-space-3)',
             resize: 'vertical',
-            whiteSpace: wrap ? 'pre-wrap' : 'pre',
+            overflowX: showLines || !wrap ? 'auto' : 'hidden',
+            whiteSpace: wrap && !showLines ? 'pre-wrap' : 'pre',
           }}
         />
       </div>

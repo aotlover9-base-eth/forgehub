@@ -67,6 +67,25 @@ pub(crate) fn match_query(terms: &[String]) -> Option<String> {
 /// Plain-text highlight ranges (byte offsets) for the matched
 /// terms in each searchable field. One range per term per field,
 /// extended to the end of the matched word (prefix matches).
+fn lower_with_orig_bounds(text: &str) -> (String, Vec<usize>, Vec<usize>) {
+    let mut lower = String::with_capacity(text.len());
+    let mut starts = Vec::with_capacity(text.len());
+    let mut ends = Vec::with_capacity(text.len());
+    for (orig_start, ch) in text.char_indices() {
+        let orig_end = orig_start + ch.len_utf8();
+        for lch in ch.to_lowercase() {
+            let mut buf = [0u8; 4];
+            let encoded = lch.encode_utf8(&mut buf);
+            for _ in 0..encoded.len() {
+                starts.push(orig_start);
+                ends.push(orig_end);
+            }
+            lower.push_str(encoded);
+        }
+    }
+    (lower, starts, ends)
+}
+
 fn highlights(
     snippet: &SnippetRow,
     owner: &str,
@@ -83,11 +102,21 @@ fn highlights(
     ];
     let mut out = Vec::new();
     for (field, text) in &fields {
-        let lower = text.to_lowercase();
+        let (lower, orig_starts, orig_ends) = lower_with_orig_bounds(text);
         for term in terms {
             let needle = term.to_lowercase();
-            if let Some(start) = lower.find(&needle) {
-                let mut end = start + needle.len();
+            if needle.is_empty() {
+                continue;
+            }
+            if let Some(lower_start) = lower.find(&needle) {
+                let lower_last = lower_start + needle.len() - 1;
+                let Some(&start) = orig_starts.get(lower_start) else {
+                    continue;
+                };
+                let Some(&mut_end) = orig_ends.get(lower_last) else {
+                    continue;
+                };
+                let mut end = mut_end;
                 let bytes = text.as_bytes();
                 while end < bytes.len()
                     && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_')
@@ -368,7 +397,7 @@ async fn explore(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.get(feed).and_then(|(at, rows)| {
-                if at.elapsed() < std::time::Duration::from_secs(60) {
+                if at.elapsed() < std::time::Duration::from_mins(1) {
                     Some(rows.clone())
                 } else {
                     None
@@ -378,7 +407,7 @@ async fn explore(
         if let Some(rows) = cached {
             rows
         } else {
-            let fresh = fetch_explore(&state, feed, 100, 0).await?;
+            let fresh = fetch_explore(&state, feed, 101, 0).await?;
             let mut cache = state
                 .explore_cache
                 .lock()
@@ -390,10 +419,8 @@ async fn explore(
         fetch_explore(&state, feed, limit + 1, offset).await?
     };
     let page: Vec<SnippetRow> = rows
-        .iter()
-        .skip(usize::try_from(offset).unwrap_or(0))
+        .into_iter()
         .take(usize::try_from(limit + 1).unwrap_or(0))
-        .cloned()
         .collect();
     let has_more = page.len() > usize::try_from(limit).unwrap_or(0);
     let items = render_page(

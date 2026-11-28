@@ -109,6 +109,15 @@ fn is_placeholder(value: &str) -> bool {
     if v.is_empty() {
         return true;
     }
+    if v.contains("{{") && v.contains("}}") {
+        let stripped = strip_template_placeholders(v);
+        if stripped.is_empty()
+            || (!is_high_entropy_token(&stripped)
+                && stripped.split_whitespace().all(|w| w.len() < 12))
+        {
+            return true;
+        }
+    }
     let lower = v.to_lowercase();
     v.starts_with("{{")
         || v.starts_with('$')
@@ -130,6 +139,43 @@ fn is_placeholder(value: &str) -> bool {
         )
         || v.chars()
             .all(|c| c == 'x' || c == 'X' || c == '*' || c == '.')
+}
+
+fn strip_template_placeholders(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut rest = v;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        if let Some(end) = rest[start + 2..].find("}}") {
+            rest = &rest[start + 2 + end + 2..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+fn is_code_shaped(value: &str) -> bool {
+    value.contains(['(', ')', ',']) || value.contains("::")
+}
+
+fn password_boundary_matched(key_lower: &str) -> bool {
+    for kw in ["password", "passwd"] {
+        for (idx, _) in key_lower.match_indices(kw) {
+            let prev_word = idx > 0
+                && key_lower[..idx]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !prev_word {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn is_secret_named(key: &str) -> bool {
@@ -244,19 +290,15 @@ pub fn scan(text: &str) -> Vec<Finding> {
         if p.stripe.is_match(line) {
             push(SecretKind::StripeSecretKey);
         }
-        if let Some(cap) = p.bearer.captures(line) {
+        for cap in p.bearer.captures_iter(line) {
             let token = &cap[1];
             if !is_placeholder(token) && looks_like_token_value(token) {
                 push(SecretKind::BearerToken);
             }
         }
-        if let Some(cap) = p.password.captures(line) {
+        for cap in p.password.captures_iter(line) {
             let value = cap[2].trim_matches('"').trim_matches('\'');
-            // Code-shaped values (`password: Regex::new(...)`, argument
-            // lists) are declarations, not literals; a real password
-            // value in a command is a single simple token.
-            let code_shaped = value.contains(['(', ')', ',']) || value.contains("::");
-            if !is_placeholder(value) && !code_shaped {
+            if !is_placeholder(value) && !is_code_shaped(value) {
                 push(SecretKind::PasswordLiteral);
             }
         }
@@ -264,19 +306,14 @@ pub fn scan(text: &str) -> Vec<Finding> {
             let key = &cap[2];
             let raw_value = &cap[3];
             let value = raw_value.trim_matches('"').trim_matches('\'');
-            if is_placeholder(value) {
+            if is_placeholder(value) || is_code_shaped(value) {
                 continue;
             }
-            // Code-shaped values (`secret_key = get("…")`,
-            // `bucket.tokens = f(x, y)`) are expressions, not
-            // literal secrets - same rule as PasswordLiteral.
-            if value.contains(['(', ')', ',']) || value.contains("::") {
-                continue;
-            }
-            // Password assignments are already reported as
-            // PasswordLiteral; do not double-report them here.
             let key_lower = key.to_lowercase();
-            if key_lower.contains("password") || key_lower.contains("passwd") {
+            // Standalone password/passwd assignments are already caught
+            // by `p.password` above; prefixed forms like `DB_PASSWORD=`
+            // or `ADMIN_PASSWD=` are not matched by `\bpassword`.
+            if password_boundary_matched(&key_lower) {
                 continue;
             }
             if is_secret_named(key) && value.len() >= 6 {
@@ -289,14 +326,61 @@ pub fn scan(text: &str) -> Vec<Finding> {
     findings
 }
 
-/// Scan every command/script line of a snippet.
+/// Scan every command/script line of a snippet, plus environment maps,
+/// parameter defaults, and step `if.shell` conditions.
 #[must_use]
 pub fn scan_snippet(snippet: &crate::model::Snippet) -> Vec<Finding> {
     let mut out = Vec::new();
-    for (i, text) in snippet.all_command_texts().iter().enumerate() {
+    let cmds = snippet.all_command_texts();
+    for (i, text) in cmds.iter().enumerate() {
         for mut f in scan(text) {
             f.line = i + 1;
             out.push(f);
+        }
+    }
+    let meta_line = cmds.len().max(1);
+    for (k, v) in &snippet.env {
+        for mut f in scan(&format!("{k}={v}")) {
+            f.line = meta_line;
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
+    }
+    for (k, spec) in &snippet.variables {
+        if let Some(default) = spec.resolve().default {
+            for mut f in scan(&format!("{k}={default}")) {
+                f.line = meta_line;
+                if !out.contains(&f) {
+                    out.push(f);
+                }
+            }
+        }
+    }
+    for (i, step) in snippet
+        .resolved_steps()
+        .iter()
+        .chain(snippet.always_steps().iter())
+        .enumerate()
+    {
+        let step_line = (i + 1).min(meta_line);
+        for (k, v) in &step.env {
+            for mut f in scan(&format!("{k}={v}")) {
+                f.line = step_line;
+                if !out.contains(&f) {
+                    out.push(f);
+                }
+            }
+        }
+        if let Some(cond) = &step.condition {
+            if let Some(shell) = &cond.shell {
+                for mut f in scan(shell) {
+                    f.line = step_line;
+                    if !out.contains(&f) {
+                        out.push(f);
+                    }
+                }
+            }
         }
     }
     out
@@ -327,11 +411,21 @@ pub fn redact(text: &str) -> String {
     ] {
         out = re.replace_all(&out, "REDACTED").into_owned();
     }
-    out = p.bearer.replace_all(&out, "Bearer REDACTED").into_owned();
+    out = p
+        .bearer
+        .replace_all(&out, |caps: &regex::Captures| {
+            if is_placeholder(&caps[1]) || !looks_like_token_value(&caps[1]) {
+                caps[0].to_string()
+            } else {
+                "Bearer REDACTED".to_string()
+            }
+        })
+        .into_owned();
     out = p
         .password
         .replace_all(&out, |caps: &regex::Captures| {
-            if is_placeholder(&caps[2]) {
+            let value = caps[2].trim_matches('"').trim_matches('\'');
+            if is_placeholder(value) || is_code_shaped(value) {
                 caps[0].to_string()
             } else {
                 format!("{}REDACTED", &caps[1])
@@ -345,6 +439,7 @@ pub fn redact(text: &str) -> String {
             let key = &caps[2];
             let value = caps[3].trim_matches('"').trim_matches('\'');
             let flagged = !is_placeholder(value)
+                && !is_code_shaped(value)
                 && ((is_secret_named(key) && value.len() >= 6) || is_high_entropy_token(value));
             if flagged {
                 format!("{sep}{key}=REDACTED")

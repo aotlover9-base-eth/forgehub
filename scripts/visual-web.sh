@@ -43,10 +43,19 @@ FORGEHUB_BASE_URL="$E2E_BASE_URL" \
 FORGEHUB_LOGIN_BACKOFF_BASE_MS=60 \
     "$ROOT/target/debug/forge-server" > "$WORK/server.log" 2>&1 &
 SERVER_PID=$!
+READY=0
 for _ in $(seq 1 50); do
-    curl -s -o /dev/null "$E2E_BASE_URL/api/v1/health" && break
+    if curl -s -o /dev/null "$E2E_BASE_URL/api/v1/health"; then
+        READY=1
+        break
+    fi
     sleep 0.2
 done
+if [ "$READY" != "1" ]; then
+    echo "visual-web: server did not become healthy" >&2
+    cat "$WORK/server.log" >&2 || true
+    exit 1
+fi
 
 cd web
 if [ "$UPDATE" = "1" ]; then

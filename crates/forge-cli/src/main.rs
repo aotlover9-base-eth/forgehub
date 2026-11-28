@@ -176,9 +176,10 @@ enum Command {
     /// Create the `ForgeHub` home and config.
     #[command(after_help = "Examples:\n  fg init")]
     Init,
-    /// Record a shell session as a snippet.
+    /// Create a snippet by pasting commands step-by-step (no execution),
+    /// or pass `--live` to capture a live shell session.
     #[command(
-        after_help = "Examples:\n  fg record ubuntu-setup --description 'Base packages' --tags ubuntu,setup"
+        after_help = "Examples:\n  fg record ubuntu-setup --description 'Base packages' --tags ubuntu,setup\n  fg record live-session --live"
     )]
     Record {
         /// Name for the snippet (prompted when omitted).
@@ -192,6 +193,9 @@ enum Command {
         /// Overwrite an existing snippet with the same name.
         #[arg(long)]
         force: bool,
+        /// Capture a live interactive shell session instead of pasting steps.
+        #[arg(long)]
+        live: bool,
         /// After saving, offer to push to the cloud (when logged in).
         #[arg(long)]
         push: bool,
@@ -599,7 +603,7 @@ enum Command {
     /// release archive against the published SHA256SUMS
     /// (fetched online, or read from --sums offline).
     #[command(
-        after_help = "Examples:\n  fg self-check\n  fg self-check --archive forgehub-0.1.6-x86_64-unknown-linux-gnu.tar.gz\n  fg self-check --archive release.tar.gz --sums SHA256SUMS"
+        after_help = "Examples:\n  fg self-check\n  fg self-check --archive forgehub-v0.1.6-x86_64-unknown-linux-musl.tar.gz\n  fg self-check --archive release.tar.gz --sums SHA256SUMS"
     )]
     SelfCheck {
         /// A downloaded release archive to verify.
@@ -978,7 +982,7 @@ fn dispatch_restore(
     file: Option<std::path::PathBuf>,
     config: bool,
     force: bool,
-    yes: bool,
+    cli: &Cli,
 ) -> anyhow::Result<i32> {
     let archive = match file {
         Some(f) => f,
@@ -988,7 +992,7 @@ fn dispatch_restore(
             )
         })?,
     };
-    if !yes && !force {
+    if !cli.yes && !force {
         if !prompt::stdin_is_tty() {
             return Err(exit::CliError::refused(
                 "forgehub: not confirmed\n  what: restore overwrites local snippets and needs confirmation\n  fix: pass --yes (-y) or --force to restore without prompting",
@@ -999,11 +1003,25 @@ fn dispatch_restore(
             stdin,
             "Restore will overwrite local snippets with the archive's versions. Continue?",
         ) {
-            println!("Restore cancelled.");
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "restored": 0, "cancelled": true })
+                );
+            } else {
+                println!("Restore cancelled.");
+            }
             return Ok(2);
         }
     }
-    backup::cmd_restore(store, &archive, config).map(|_| 0)
+    let count = backup::cmd_restore(store, &archive, config, cli.json)?;
+    if cli.json {
+        println!(
+            "{}",
+            serde_json::json!({ "restored": count, "archive": archive.display().to_string() })
+        );
+    }
+    Ok(0)
 }
 
 /// The `completions` registration snippet for a shell (dynamic
@@ -1183,7 +1201,15 @@ fn dispatch_cloud(
             reference,
             version,
             registry,
-        } => history_cmd::cmd_rollback(store, stdin, reference, *version, registry.as_deref(), yes),
+        } => history_cmd::cmd_rollback(
+            store,
+            stdin,
+            reference,
+            *version,
+            registry.as_deref(),
+            yes,
+            json,
+        ),
         Command::Fork {
             reference,
             as_name,
@@ -1318,14 +1344,11 @@ fn dispatch_ui(
         }
         tui::Action::Star(item) => sync::cmd_star(store, stdin, &item.reference(), None, json),
         tui::Action::Edit(item) => {
-            if item.owner.is_some() && store.load(&item.name).is_err() {
-                return Err(exit::CliError::failure(format!(
-                    "forgehub: `{}` is not downloaded yet\n  what: edit works on local snippets\n  fix: pull it first (l), then edit",
-                    item.reference()
-                ))
-                .into());
+            if item.owner.is_some() {
+                sync::cmd_edit_cloud(store, stdin, &item.reference(), yes, json)
+            } else {
+                cmds::cmd_edit(store, &item.name, json)
             }
-            cmds::cmd_edit(store, &item.name)
         }
     }
 }
@@ -1375,6 +1398,7 @@ struct RecordArgs {
     description: Option<String>,
     tags: Vec<String>,
     force: bool,
+    live: bool,
     push: bool,
     yes: bool,
     json: bool,
@@ -1393,6 +1417,8 @@ fn dispatch_record(
         args.description.as_deref(),
         &args.tags,
         args.force,
+        args.live,
+        args.json && !args.push,
     )?;
     if args.push && code == 0 {
         if let Some(saved_name) = saved {
@@ -1474,14 +1500,21 @@ fn dispatch_manage(
             cli.json,
         ),
         Command::Stats { limit, explain } => parity::cmd_stats(store, *limit, *explain, cli.json),
-        Command::Backup { name, out } => {
-            backup::cmd_backup(store, name.as_deref(), out.as_deref()).map(|_| 0)
-        }
+        Command::Backup { name, out } => (|| {
+            let path = backup::cmd_backup(store, name.as_deref(), out.as_deref(), cli.json)?;
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "archive": path.display().to_string() })
+                );
+            }
+            Ok(0)
+        })(),
         Command::Restore {
             file,
             config,
             force,
-        } => dispatch_restore(store, stdin, file.clone(), *config, *force, cli.yes),
+        } => dispatch_restore(store, stdin, file.clone(), *config, *force, cli),
         Command::Doctor { topic } => parity::cmd_doctor(store, topic.as_deref(), cli.json),
         Command::Alias { action, shell } => {
             parity::cmd_alias(stdin, action, shell.as_deref(), cli.yes, cli.json)
@@ -1560,6 +1593,7 @@ fn dispatch_local(
             description,
             tags,
             force,
+            live,
             push,
         } => Some(dispatch_record(
             store,
@@ -1569,6 +1603,7 @@ fn dispatch_local(
                 description: description.clone(),
                 tags: tags.clone(),
                 force: *force,
+                live: *live,
                 push: *push,
                 yes: cli.yes,
                 json: cli.json,
@@ -1651,12 +1686,12 @@ fn dispatch_author(
         }
         Command::Rename { old, new } => Some(cmds::cmd_rename(store, old, new, cli.json)),
         Command::Delete { name } => Some(cmds::cmd_delete(store, stdin, name, cli.yes, cli.json)),
-        Command::New { name, script } => Some(cmds::cmd_new(store, stdin, name, *script)),
+        Command::New { name, script } => Some(cmds::cmd_new(store, stdin, name, *script, cli.json)),
         Command::Lint { name } => Some(cmds::cmd_lint(store, name, cli.json)),
         Command::Edit { name } => Some(if name.contains('/') {
             sync::cmd_edit_cloud(store, stdin, name, cli.yes, cli.json)
         } else {
-            cmds::cmd_edit(store, name)
+            cmds::cmd_edit(store, name, cli.json)
         }),
         Command::Parameterize {
             name,
@@ -1702,6 +1737,40 @@ fn gen_man(dir: &str) -> std::io::Result<()> {
     )
 }
 
+/// Locate the index of the first positional command token after leading global flags.
+fn find_first_command_pos(raw: &[String]) -> Option<usize> {
+    let mut i = 0;
+    while i < raw.len() {
+        let arg = raw[i].as_str();
+        if arg == "--" {
+            return None;
+        }
+        if arg == "--color" {
+            i += 2;
+            continue;
+        }
+        if arg == "-h" || arg == "--help" || arg == "-V" || arg == "--version" {
+            return None;
+        }
+        if arg.starts_with("--color=")
+            || arg == "--json"
+            || arg == "-y"
+            || arg == "--yes"
+            || arg == "--offline"
+            || (arg.starts_with('-') && arg[1..].bytes().all(|b| b == b'v') && arg.len() > 1)
+            || arg == "--verbose"
+        {
+            i += 1;
+            continue;
+        }
+        if arg.starts_with('-') {
+            return None;
+        }
+        return Some(i);
+    }
+    None
+}
+
 fn main() -> ExitCode {
     // Man-page generation hook (docs tooling, not a user command).
     let cli_args: Vec<String> = std::env::args().collect();
@@ -1733,16 +1802,23 @@ fn main() -> ExitCode {
     }
 
     // Shorthand: `fg <name> [KEY=value…]` means `fg run <name> …` when
-    // the first word is not a known command or flag (spec-cli §6 step 1:
-    // subcommands always win over snippet names).
+    // the first command word (after any leading global flags) is not a
+    // known subcommand (spec-cli §6 step 1: subcommands always win).
     let raw: Vec<String> = raw_args;
-    let mut argv: Vec<String> = vec![std::env::args().next().unwrap_or_else(|| "forgehub".into())];
-    if let Some(first) = raw.first() {
-        if !first.starts_with('-') && !KNOWN_COMMANDS.contains(&first.as_str()) {
+    let prog = std::env::args().next().unwrap_or_else(|| "forgehub".into());
+    let mut argv: Vec<String> = vec![prog];
+    if let Some(cmd_pos) = find_first_command_pos(&raw) {
+        let first = &raw[cmd_pos];
+        if KNOWN_COMMANDS.contains(&first.as_str()) {
+            argv.extend(raw);
+        } else {
+            argv.extend_from_slice(&raw[..cmd_pos]);
             argv.push("run".to_string());
+            argv.extend_from_slice(&raw[cmd_pos..]);
         }
+    } else {
+        argv.extend(raw);
     }
-    argv.extend(raw);
 
     let cli = match Cli::try_parse_from(&argv) {
         Ok(c) => c,

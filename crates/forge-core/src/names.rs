@@ -48,6 +48,13 @@ pub const RESERVED_WORDS: &[&str] = &[
     "help",
     "version",
     "config",
+    "find",
+    "lint",
+    "history",
+    "rollback",
+    "collection",
+    "activity",
+    "self-check",
     "me",
     "api",
     "admin",
@@ -62,6 +69,20 @@ pub const RESERVED_WORDS: &[&str] = &[
     "tokens",
     "users",
     "snippets",
+];
+
+/// Top-level web routes that cannot be claimed as usernames (kept
+/// separate from `RESERVED_WORDS` where existing CLI tests use names
+/// like `shared` as snippet names).
+const RESERVED_USERNAMES: &[&str] = &[
+    "home",
+    "dashboard",
+    "profile",
+    "forgot-password",
+    "reset-password",
+    "collections",
+    "shared",
+    "s-assets",
 ];
 
 /// Is `word` reserved?
@@ -92,10 +113,10 @@ pub fn validate_snippet_name(name: &str) -> Result<(), ForgeError> {
             "snippet name cannot be empty".into(),
         ));
     }
-    if name.len() > 64 {
+    if name.chars().count() > 64 {
         return Err(ForgeError::InvalidName(format!(
             "snippet name is too long ({} chars, max 64)",
-            name.len()
+            name.chars().count()
         )));
     }
     let mut chars = name.chars();
@@ -141,10 +162,10 @@ pub fn validate_snippet_name(name: &str) -> Result<(), ForgeError> {
 /// assert!(forge_core::names::validate_username("al--ice").is_err());
 /// ```
 pub fn validate_username(name: &str) -> Result<(), ForgeError> {
-    if name.len() < 2 || name.len() > 39 {
+    let char_len = name.chars().count();
+    if !(2..=39).contains(&char_len) {
         return Err(ForgeError::InvalidName(format!(
-            "username must be 2-39 characters, got {}",
-            name.len()
+            "username must be 2-39 characters, got {char_len}",
         )));
     }
     let mut chars = name.chars();
@@ -169,7 +190,7 @@ pub fn validate_username(name: &str) -> Result<(), ForgeError> {
             "username `{name}` must not end with `-`"
         )));
     }
-    if is_reserved(name) {
+    if is_reserved(name) || RESERVED_USERNAMES.contains(&name) {
         return Err(ForgeError::InvalidName(format!(
             "`{name}` is a reserved word and cannot be a username"
         )));
@@ -202,10 +223,10 @@ pub fn validate_tag(tag: &str) -> Result<(), ForgeError> {
     if tag.is_empty() {
         return Err(ForgeError::InvalidName("tag cannot be empty".into()));
     }
-    if tag.len() > 30 {
+    if tag.chars().count() > 30 {
         return Err(ForgeError::InvalidName(format!(
             "tag is too long ({} chars, max 30)",
-            tag.len()
+            tag.chars().count()
         )));
     }
     let mut chars = tag.chars();

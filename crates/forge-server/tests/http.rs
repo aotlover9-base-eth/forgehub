@@ -1,5 +1,5 @@
 //! End-to-end HTTP tests: the real router on an ephemeral port,
-//! a temp-file SQLite database, and a reqwest client.
+//! a temp-file `SQLite` database, and a reqwest client.
 
 use forge_server::config::Config;
 use forge_server::http::{apply_api_layers, build_router, CSP};
@@ -223,4 +223,63 @@ async fn body_limit_rejects_oversized_payloads() {
         .await
         .unwrap();
     assert_eq!(big.status(), 413, "2 KiB body against a 1 KiB limit");
+}
+
+#[tokio::test]
+async fn missing_static_assets_return_404_and_auth_is_no_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let web_dir = dir.path().join("web");
+    std::fs::create_dir_all(&web_dir).unwrap();
+    std::fs::write(
+        web_dir.join("index.html"),
+        "<!doctype html><html><body>SPA</body></html>",
+    )
+    .unwrap();
+    let web_str = web_dir.display().to_string();
+    let cfg = test_config(dir.path(), &[("FORGEHUB_WEB_DIR", web_str.as_str())]);
+    let pool = forge_server::db::connect(&cfg.database_url).await.unwrap();
+    forge_server::db::migrate(&pool).await.unwrap();
+    let state = AppState::new(cfg, Repos::sqlite(pool.clone()), pool);
+    let app = build_router(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::new();
+    for missing in [
+        "/assets/nonexistent.js",
+        "/video/hero-loop.mp4",
+        "/favicon.svg",
+    ] {
+        let resp = client
+            .get(format!("http://{addr}{missing}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 404, "{missing} must not serve index.html");
+    }
+    let spa = client
+        .get(format!("http://{addr}/explore"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(spa.status(), 200);
+    assert!(spa.text().await.unwrap().contains("SPA"));
+    let me = client
+        .get(format!("http://{addr}/api/v1/me"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        me.headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
 }

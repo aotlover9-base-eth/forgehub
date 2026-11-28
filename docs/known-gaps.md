@@ -109,11 +109,8 @@ advisories:
 
 ## Web bundle size (Step 17)
 
-The web shell chunk is ~671 kB (177 kB gzip) after Step 20
-removed four dead `@material/web` registrations. The rest is
-the design system itself (buttons, fields, menus, dialogs are
-used by the shell and nearly every page) plus React, the
-router and TanStack Query; route chunks are 2–12 kB. Splitting
+The main web shell chunk is ~794 kB (~203 kB gzip) after the
+Peak-era additions; route chunks are 1–14 kB. Splitting
 element registration per route could shave more, at real
 complexity cost; it is a post-v1 optimisation, not a defect.
 

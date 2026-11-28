@@ -91,7 +91,7 @@ pub fn render_error(err: &anyhow::Error, json: bool, style: crate::output::Style
                 "fix: check that the path above is writable, or set FORGEHUB_HOME to a writable directory"
             }
             std::io::ErrorKind::NotFound => {
-                "fix: if this is a fresh start, run `fg init` to create the ForgeHub home"
+                "fix: check that the file or command path exists (or run `fg init` if starting fresh)"
             }
             _ => "fix: check the path above and try again",
         };

@@ -45,7 +45,7 @@ Environment: `FORGEHUB_HOME`, `FORGEHUB_REGISTRY`, `FORGEHUB_TOKEN` (CI override
 | Command | Behaviour (summary; Steps 4–5 are normative for detail) |
 |---------|----------------------------------------------------------|
 | `init` | Create home, `config.yaml` (`default_shell`, `editor`, `confirm_before_run`, `ignore_commands`, `history_file`, `human_overhead_seconds`, analyze thresholds), `snippets/`, `backups/`. Idempotent |
-| `record <name> [--simple] [--force] [-d desc] [--push]` | Bash/zsh/fish live capture with a `● rec` prompt marker; `--simple` reads stdin. Drops noise (`ls`, `cd`, `clear`, config `ignore_commands`) and consecutive duplicates; a leading `cd` becomes `cwd`; secret scanner **refuses** to save secrets and offers a variable instead. Saves steps-mode YAML |
+| `record <name> [--live] [--force] [-d desc] [--tags t] [--push]` | Interactive stepwise paste workflow (`Step 1> …`, `:undo`, `:cancel`, blank Enter / `:done` to finish) without executing commands live; `--live` spawns a recorded bash/zsh/fish shell session (`end` to finish). Drops noise (`ls`, `cd`, `clear`, config `ignore_commands`) and consecutive duplicates; secret scanner **refuses** to save secrets and offers a variable instead. Saves steps-mode YAML |
 | `run <target> [KEY=value…] [--dry] [--step] [-k/--keep-going] [-q] [-y] [--no-cache] [--offline]` | §6–§8. `forgehub <name>` is shorthand for `run <name>` when `<name>` is not a subcommand. There is no `--version` flag: pin a version with the target syntax `name@version` (§6) |
 | `list [--tag t] [--long]` | Local workflows; `--json` per §3 |
 | `show <name>` | Surface card + numbered commands |

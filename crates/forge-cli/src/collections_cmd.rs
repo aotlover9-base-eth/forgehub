@@ -83,18 +83,20 @@ fn fetch_collection(sess: &Session, owner: &str, name: &str) -> Result<Value> {
 }
 
 fn print_collection_detail(body: &Value) {
-    let owner = body["owner"].as_str().unwrap_or_default();
-    let name = body["name"].as_str().unwrap_or_default();
+    let owner = crate::cmds::escape_display(body["owner"].as_str().unwrap_or_default());
+    let name = crate::cmds::escape_display(body["name"].as_str().unwrap_or_default());
+    let visibility = crate::cmds::escape_display(body["visibility"].as_str().unwrap_or_default());
     let full_ref = format!("{owner}/{name}");
     let mut pairs: Vec<(&str, &str)> = vec![
         ("collection", full_ref.as_str()),
-        (
-            "visibility",
-            body["visibility"].as_str().unwrap_or_default(),
-        ),
+        ("visibility", visibility.as_str()),
     ];
-    if let Some(desc) = body["description"].as_str().filter(|d| !d.is_empty()) {
-        pairs.push(("description", desc));
+    let desc = body["description"]
+        .as_str()
+        .filter(|d| !d.is_empty())
+        .map(crate::cmds::escape_display);
+    if let Some(d) = &desc {
+        pairs.push(("description", d.as_str()));
     }
     println!("{}", out::style().kv(&pairs));
     let items = body["items"].as_array().cloned().unwrap_or_default();
@@ -104,14 +106,14 @@ fn print_collection_detail(body: &Value) {
     }
     println!("  items ({}):", items.len());
     for (i, item) in items.iter().enumerate() {
-        let desc = item["description"].as_str().unwrap_or_default();
+        let desc = crate::cmds::escape_display(item["description"].as_str().unwrap_or_default());
         let version = item["latest_version"].as_i64().unwrap_or_default();
-        let vis = item["visibility"].as_str().unwrap_or_default();
-        let refr = format!(
+        let vis = crate::cmds::escape_display(item["visibility"].as_str().unwrap_or_default());
+        let refr = crate::cmds::escape_display(&format!(
             "{}/{}",
             item["owner"].as_str().unwrap_or_default(),
             item["name"].as_str().unwrap_or_default()
-        );
+        ));
         if desc.is_empty() {
             println!("  {:>2}. {refr} (v{version}, {vis})", i + 1);
         } else {
@@ -149,11 +151,11 @@ pub fn cmd_list(ctx: &Args<'_>, stdin: &mut impl BufRead) -> Result<i32> {
         return Ok(0);
     }
     for row in &rows {
-        let desc = row["description"].as_str().unwrap_or_default();
+        let desc = crate::cmds::escape_display(row["description"].as_str().unwrap_or_default());
         let line = format!(
             "{} ({}, {} item(s))",
-            row["name"].as_str().unwrap_or_default(),
-            row["visibility"].as_str().unwrap_or_default(),
+            crate::cmds::escape_display(row["name"].as_str().unwrap_or_default()),
+            crate::cmds::escape_display(row["visibility"].as_str().unwrap_or_default()),
             row["item_count"].as_i64().unwrap_or_default(),
         );
         if desc.is_empty() {
@@ -512,11 +514,23 @@ fn run_collection_members(
     body: &Value,
     args: &CloudRunArgs,
 ) -> Result<i32> {
-    let owner = body["owner"].as_str().unwrap_or_default();
-    let name = body["name"].as_str().unwrap_or_default();
+    let owner = crate::cmds::escape_display(body["owner"].as_str().unwrap_or_default());
+    let name = crate::cmds::escape_display(body["name"].as_str().unwrap_or_default());
     let items = body["items"].as_array().cloned().unwrap_or_default();
     if items.is_empty() {
-        success(&format!("collection {owner}/{name} has no snippets to run"));
+        if args.json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "owner": body["owner"].as_str().unwrap_or_default(),
+                    "name": body["name"].as_str().unwrap_or_default(),
+                    "ran": [],
+                    "ok": true,
+                })
+            );
+        } else {
+            success(&format!("collection {owner}/{name} has no snippets to run"));
+        }
         return Ok(0);
     }
     let total = items.len();
@@ -524,14 +538,16 @@ fn run_collection_members(
         eprintln!("forgehub: running collection {owner}/{name} ({total} snippets, in order)");
     }
     for (i, item) in items.iter().enumerate() {
-        let io = item["owner"].as_str().unwrap_or_default();
-        let iname = item["name"].as_str().unwrap_or_default();
+        let raw_io = item["owner"].as_str().unwrap_or_default();
+        let raw_iname = item["name"].as_str().unwrap_or_default();
+        let io = crate::cmds::escape_display(raw_io);
+        let iname = crate::cmds::escape_display(raw_iname);
         if !args.json {
             eprintln!("forgehub: [{}/{}] {io}/{iname}", i + 1, total);
         }
         let rref = RunRef {
-            owner: Some(io.to_string()),
-            name: iname.to_string(),
+            owner: Some(raw_io.to_string()),
+            name: raw_iname.to_string(),
             version: None,
         };
         match crate::cloudrun::run_cloud(store, stdin, &rref, args) {

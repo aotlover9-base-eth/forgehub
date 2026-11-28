@@ -120,6 +120,7 @@ pub enum Key {
     BackTab,
     Enter,
     Esc,
+    Backspace,
     Char(char),
     CtrlC,
     Unknown,
@@ -294,6 +295,10 @@ impl TuiState {
             match key {
                 Key::Esc | Key::Enter => {
                     self.filtering = false;
+                }
+                Key::Backspace => {
+                    self.filter.pop();
+                    self.selected = 0;
                 }
                 Key::Char(c) => {
                     self.filter.push(c);
@@ -478,8 +483,8 @@ fn fetch_all_pages(
 }
 
 fn load_cloud_tab(store: &Store, tab: Tab) -> Result<Vec<TuiItem>, String> {
-    let mut stdin = std::io::stdin().lock();
-    let sess = sync::session(store, &mut stdin, None).map_err(|e| format!("{e}"))?;
+    let mut empty = std::io::empty();
+    let sess = sync::session(store, &mut empty, None).map_err(|e| format!("{e}"))?;
     let base_path = match tab {
         Tab::Mine => "/me/snippets?limit=100&sort=updated",
         Tab::Explore => "/explore?feed=recent&limit=100",
@@ -519,6 +524,7 @@ fn translate(event: &Event) -> Key {
             KeyCode::BackTab => Key::BackTab,
             KeyCode::Enter => Key::Enter,
             KeyCode::Esc => Key::Esc,
+            KeyCode::Backspace => Key::Backspace,
             KeyCode::Char(c) => Key::Char(c),
             _ => Key::Unknown,
         };
@@ -729,6 +735,31 @@ fn draw_detail(
     }
 }
 
+type PanicHook = std::sync::Arc<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync>;
+
+struct TerminalGuard {
+    prev_hook: Option<PanicHook>,
+    alt_screen: bool,
+    raw_mode: bool,
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        if self.raw_mode {
+            let _ = terminal::disable_raw_mode();
+        }
+        if self.alt_screen {
+            let mut out = std::io::stdout();
+            let _ = out.execute(LeaveAlternateScreen);
+            let _ = out.execute(crossterm::cursor::Show);
+        }
+        if let Some(prev) = self.prev_hook.take() {
+            let _ = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| prev(info)));
+        }
+    }
+}
+
 /// `forgehub ui`: browse, then hand the chosen action back to
 /// `main` (terminal restored first).
 pub fn run_ui(store: &Store) -> Result<Option<Action>> {
@@ -748,29 +779,39 @@ pub fn run_ui(store: &Store) -> Result<Option<Action>> {
     };
     let palette = Palette::detect();
 
-    // Restore the terminal on panic too.
-    let original_hook = std::panic::take_hook();
+    // Restore the terminal on panic and restore the original hook on exit.
+    let original_hook: PanicHook = std::sync::Arc::from(std::panic::take_hook());
+    let hook_clone = std::sync::Arc::clone(&original_hook);
     std::panic::set_hook(Box::new(move |info| {
         let _ = terminal::disable_raw_mode();
         let mut out = std::io::stdout();
         let _ = out.execute(LeaveAlternateScreen);
-        original_hook(info);
+        let _ = out.execute(crossterm::cursor::Show);
+        hook_clone(info);
     }));
+    let mut guard = TerminalGuard {
+        prev_hook: Some(original_hook),
+        alt_screen: false,
+        raw_mode: false,
+    };
 
     terminal::enable_raw_mode()?;
+    guard.raw_mode = true;
     let mut stdout = std::io::stdout();
     stdout.execute(EnterAlternateScreen)?;
+    guard.alt_screen = true;
     let backend = ratatui::backend::CrosstermBackend::new(stdout);
     let mut term = Terminal::new(backend)?;
 
     let mut result: Option<Action> = None;
     let loop_result = (|| -> Result<()> {
         loop {
+            term.draw(|frame| draw(frame, &state, &palette))?;
             if let Some(tab) = state.pending_load.take() {
                 let loaded = load_cloud_tab(store, tab);
                 state.fill_tab(tab, loaded);
+                continue;
             }
-            term.draw(|frame| draw(frame, &state, &palette))?;
             if event::poll(Duration::from_millis(200))? {
                 let key = translate(&event::read()?);
                 if key == Key::CtrlC {
@@ -789,9 +830,8 @@ pub fn run_ui(store: &Store) -> Result<Option<Action>> {
         Ok(())
     })();
 
-    terminal::disable_raw_mode()?;
-    term.backend_mut().execute(LeaveAlternateScreen)?;
-    term.show_cursor()?;
+    drop(term);
+    drop(guard);
     loop_result?;
     Ok(result)
 }

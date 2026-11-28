@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, StatusChip, TextField, useToast } from '../design';
+import { Button, Card, FilterChip, StatusChip, TextField, useToast } from '../design';
 import { useCreateCollection, useMe, useMyCollections } from '../api/hooks';
 import type { Visibility } from '../api/types';
 import { fmt, m } from '../i18n/messages';
@@ -91,10 +91,10 @@ export default function CollectionsPanel() {
           </div>
           <md-chip-set aria-label={m.collectionsPanel.visibilityLabel}>
             {VISIBILITIES.map((v) => (
-              <md-filter-chip
+              <FilterChip
                 key={v}
                 label={v}
-                selected={visibility === v || undefined}
+                selected={visibility === v}
                 onClick={() => setVisibility(v)}
               />
             ))}

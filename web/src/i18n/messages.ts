@@ -757,7 +757,7 @@ export const en = {
     startLowercaseOrDigit: 'Must start with a lowercase letter or digit.',
     snippetChars: 'Lowercase letters, digits, dots, underscores and hyphens only.',
     tagEmpty: 'Tag cannot be empty.',
-    atMost50: 'At most 50 characters.',
+    atMost30: 'At most 30 characters.',
     tagStart: 'Tags start with a lowercase letter or digit.',
     justNow: 'just now',
     minutesAgo: '{count}m ago',

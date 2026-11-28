@@ -37,7 +37,7 @@ pub struct Config {
     pub bind: SocketAddr,
     /// Public base URL (`FORGEHUB_BASE_URL`), no trailing slash.
     pub base_url: String,
-    /// SQLite URL or path (`FORGEHUB_DATABASE_URL`).
+    /// `SQLite` URL or path (`FORGEHUB_DATABASE_URL`).
     pub database_url: String,
     /// Cookie/token signing secret (`FORGEHUB_SECRET_KEY`). Never printed.
     pub secret_key: Option<String>,
@@ -74,6 +74,10 @@ pub struct Config {
     /// configuration only - user input never influences the
     /// fetch host.
     pub gist_api_base: String,
+    /// Whether to trust `X-Forwarded-For` / `X-Real-IP` headers
+    /// from loopback/private reverse-proxy peers (`FORGEHUB_TRUST_PROXY`,
+    /// default `false`).
+    pub trust_proxy: bool,
 }
 
 /// How outgoing mail will be handled, for the startup summary.
@@ -209,6 +213,41 @@ fn parse_gist_api_base(raw: Option<String>) -> Result<String> {
     Ok(base)
 }
 
+fn parse_http_limits(get: &dyn Fn(&str) -> Option<String>) -> Result<(usize, u32, u64)> {
+    let body_limit_kib: usize = parse_or(
+        "FORGEHUB_BODY_LIMIT_KIB",
+        get("FORGEHUB_BODY_LIMIT_KIB")
+            .as_deref()
+            .unwrap_or_default(),
+        256,
+    )?;
+    if body_limit_kib == 0 || body_limit_kib > 1024 * 64 {
+        bail!("FORGEHUB_BODY_LIMIT_KIB must be between 1 and 65536");
+    }
+    let rate_limit_per_minute: u32 = parse_or(
+        "FORGEHUB_RATE_LIMIT_PER_MINUTE",
+        get("FORGEHUB_RATE_LIMIT_PER_MINUTE")
+            .as_deref()
+            .unwrap_or_default(),
+        600,
+    )?;
+    let request_timeout_secs: u64 = parse_or(
+        "FORGEHUB_REQUEST_TIMEOUT_SECS",
+        get("FORGEHUB_REQUEST_TIMEOUT_SECS")
+            .as_deref()
+            .unwrap_or_default(),
+        30,
+    )?;
+    if request_timeout_secs == 0 {
+        bail!("FORGEHUB_REQUEST_TIMEOUT_SECS must be at least 1");
+    }
+    Ok((
+        body_limit_kib * 1024,
+        rate_limit_per_minute,
+        request_timeout_secs,
+    ))
+}
+
 impl Config {
     /// Load and validate configuration from the process environment.
     ///
@@ -262,33 +301,8 @@ impl Config {
         };
         let web_dir =
             get("FORGEHUB_WEB_DIR").map_or_else(|| PathBuf::from("web/dist"), PathBuf::from);
-        let body_limit_kib: usize = parse_or(
-            "FORGEHUB_BODY_LIMIT_KIB",
-            get("FORGEHUB_BODY_LIMIT_KIB")
-                .as_deref()
-                .unwrap_or_default(),
-            256,
-        )?;
-        if body_limit_kib == 0 || body_limit_kib > 1024 * 64 {
-            bail!("FORGEHUB_BODY_LIMIT_KIB must be between 1 and 65536");
-        }
-        let rate_limit_per_minute: u32 = parse_or(
-            "FORGEHUB_RATE_LIMIT_PER_MINUTE",
-            get("FORGEHUB_RATE_LIMIT_PER_MINUTE")
-                .as_deref()
-                .unwrap_or_default(),
-            600,
-        )?;
-        let request_timeout_secs: u64 = parse_or(
-            "FORGEHUB_REQUEST_TIMEOUT_SECS",
-            get("FORGEHUB_REQUEST_TIMEOUT_SECS")
-                .as_deref()
-                .unwrap_or_default(),
-            30,
-        )?;
-        if request_timeout_secs == 0 {
-            bail!("FORGEHUB_REQUEST_TIMEOUT_SECS must be at least 1");
-        }
+        let (body_limit_bytes, rate_limit_per_minute, request_timeout_secs) =
+            parse_http_limits(get)?;
         let (session_idle_secs, session_absolute_secs, login_backoff_base_ms) =
             session_settings(get)?;
         let device_poll_interval_secs = device_poll_interval(get)?;
@@ -302,6 +316,10 @@ impl Config {
         let mail_from = get("FORGEHUB_MAIL_FROM")
             .unwrap_or_else(|| "ForgeHub <no-reply@localhost>".to_string());
         let gist_api_base = parse_gist_api_base(get("FORGEHUB_GIST_API_BASE"))?;
+        let trust_proxy = match get("FORGEHUB_TRUST_PROXY") {
+            Some(v) => parse_bool("FORGEHUB_TRUST_PROXY", &v)?,
+            None => false,
+        };
         if !mail_from.contains('@') {
             bail!("FORGEHUB_MAIL_FROM must contain an email address, got `{mail_from}`");
         }
@@ -313,7 +331,7 @@ impl Config {
             secret_key,
             allow_signup,
             web_dir,
-            body_limit_bytes: body_limit_kib * 1024,
+            body_limit_bytes,
             rate_limit_per_minute,
             request_timeout_secs,
             session_idle_secs,
@@ -325,6 +343,7 @@ impl Config {
             smtp_url,
             mail_from,
             gist_api_base,
+            trust_proxy,
         })
     }
 
@@ -349,7 +368,7 @@ impl Config {
             None => "not set".to_string(),
         };
         format!(
-            "env={} bind={} base_url={} database={} secret_key={} allow_signup={} web_dir={} body_limit={}KiB rate_limit={}/min timeout={}s session_idle={}s session_absolute={}s mail={}",
+            "env={} bind={} base_url={} database={} secret_key={} allow_signup={} web_dir={} body_limit={}KiB rate_limit={}/min timeout={}s session_idle={}s session_absolute={}s trust_proxy={} mail={}",
             self.env.as_str(),
             self.bind,
             self.base_url,
@@ -362,6 +381,7 @@ impl Config {
             self.request_timeout_secs,
             self.session_idle_secs,
             self.session_absolute_secs,
+            self.trust_proxy,
             self.mail_mode().as_str(),
         )
     }

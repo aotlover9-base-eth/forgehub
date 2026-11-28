@@ -38,12 +38,15 @@ fn stdout(out: &Output) -> String {
 
 const SUBCOMMANDS: &[&str] = &[
     "init",
+    "new",
     "record",
     "run",
+    "find",
     "list",
     "show",
     "search",
     "tag",
+    "lint",
     "rename",
     "delete",
     "edit",
@@ -62,15 +65,21 @@ const SUBCOMMANDS: &[&str] = &[
     "pull",
     "status",
     "diff",
+    "history",
+    "activity",
+    "rollback",
     "fork",
+    "collection",
     "remote",
     "trust",
+    "config",
     "doctor",
     "alias",
     "completions",
     "ui",
     "cache",
     "update",
+    "self-check",
 ];
 
 #[test]
@@ -185,7 +194,11 @@ fn update_check_reports_newer_from_fake_github() {
 #[test]
 fn update_check_latest_when_fake_github_matches() {
     let dir = tempfile::tempdir().unwrap();
-    let base = fake_server(r#"{"tag_name":"v0.1.0"}"#);
+    let base = fake_server(concat!(
+        r#"{"tag_name":"v"#,
+        env!("CARGO_PKG_VERSION"),
+        r#""}"#
+    ));
     let mut cmd = forgehub(dir.path());
     cmd.env("FORGEHUB_GITHUB_API", &base)
         .args(["update", "--check"]);
@@ -246,7 +259,11 @@ fn update_check_handles_github_with_no_releases() {
     cmd.env("FORGEHUB_GITHUB_API", &base)
         .args(["--json", "update", "--check"]);
     let out = run(&mut cmd, "");
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let parsed: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
     assert_eq!(parsed["update_available"], false);
     assert_eq!(parsed["releases"], false);

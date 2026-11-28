@@ -2,15 +2,137 @@
 
 <div align="center">
 
-# ForgeHub
+# ForgeHub (`fg`)
 
-**Save a shell command once. Run it anywhere.** ⚒️
+### Stop playing archaeologist in your `.zsh_history` at 2 AM.
+
+_Your best 6-flag shell spells should not die when you wipe a laptop - or leak your API keys into a random gist._
+
+<br/>
+
+**Codeverse Hackathon · Round 1 · Team "Tactic"**  
+**Aashi Jain** (Team Leader · [@birdie-pal](https://github.com/birdie-pal)) · **Nikhil Gupta** ([@aotlover9-base-eth](https://github.com/aotlover9-base-eth)) · **Naeva** ([@naeva01](https://github.com/naeva01))
+
+<br/>
+
+[Why You Need This](#-the-problem-every-dev-pretends-is-fine) · [The 20-Second Glow-Up](#-the-20-second-glow-up) · [Quickstart](#-try-it-in-30-seconds) · [Technical Deep Dive](#-under-the-hood--the-nerdy-stuff)
+
+</div>
+
+---
+
+## The Problem Every Dev Pretends Is Fine
+
+You finally nailed that nightmare `docker` + `iptables` + `ffmpeg` command after 40 minutes of trial and error.
+
+Two weeks later?
+1. You switch machines -> **it is trapped inside `.zsh_history` on the old box.**
+2. You check your notes -> **you pasted a live `Bearer` token right next to it.**
+3. You grab someone else's `curl | sh` gist -> **one silent upstream edit runs commands you never reviewed.**
+4. You try a live terminal recorder -> **you literally have to execute destructive commands on your machine just to record them.**
+
+**ForgeHub turns fragile shell history into hash-locked, secret-checked, portable runbooks.**
+
+---
+
+## The 20-Second Glow-Up
+
+### 1. Paste Steps One-by-One (Zero Live Execution!)
+
+Traditional recorders hook your shell and actually run your commands while recording. **ForgeHub (`fg record`) does not execute a single byte while saving:**
+
+```console
+$ fg record prod-check --description "Check containers and disk space"
+Step 1> docker compose ps
+Step 2> curl -fsS http://127.0.0.1:8080/api/v1/health
+Step 3> df -h /var/lib/docker
+Step 4> [Enter]
+
+Saved `prod-check` (3 steps) -> mode: steps · hash: 62536143
+```
+
+### 2. Try Sneaking In an API Key. I Dare You.
+
+Accidentally paste a Stripe key, AWS secret, Bearer token, or `DB_PASSWORD=...`? Blocked **before anything touches disk or server**:
+
+```console
+$ fg record oops-deploy
+Step 1> curl -H "Authorization: Bearer sk_live_demo1234567890abcd" https://api.example.com/deploy
+Blocked: potential Bearer token detected in step 1 (value never echoed; nothing written).
+```
+
+### 3. Upstream Edited a Public Snippet? Caught Red-Handed.
+
+Every remote runbook pins to a SHA-256 hash in local `trust.db`. Even `-y` **refuses** to skip a changed byte:
+
+```console
+$ fg run alice/docker-setup -y
+! HASH CHANGED since last trusted run (a18c4410 -> e904d21b)
+  --- trusted (v2)
+  +++ current (v3)
+  - pg_dump "$DB" | gzip > backup.sql.gz
+  + pg_dump "$DB" | zstd > backup.sql.zst
+forgehub: refused - hash changed and no interactive terminal to re-approve (exit 2)
+```
+
+---
+
+## Old Way vs. ForgeHub Way
+
+| What Usually Happens | With ForgeHub (`fg`) |
+|---|---|
+| `history \| grep docker` -> sadness | `fg find docker` -> instant fuzzy match |
+| Execute dangerous commands just to record them | Paste each line into `fg record` safely (`--live` still optional) |
+| Leak `API_KEY=...` in shared docs | Blocked upfront locally and on server save |
+| Run blind `curl \| sh` scripts | Full command plan + SHA-256 hash shown before `[y/N]` |
+| Rewrite the same path/URL 5 times | `fg parameterize` turns literals into `{{VARIABLE}}` prompts |
+| Pay SaaS tax to share team runbooks | `$0` self-hosted Docker Compose + Caddy stack |
+
+---
+
+## Try It in 30 Seconds
+
+### Local CLI (`~/.forgehub`)
+
+```console
+cargo install --path crates/forge-cli
+forgehub alias install                  # registers `fg`
+fg init
+fg record hello                         # paste steps, hit Enter on an empty line
+fg hello                                # previews commands + hash, asks [y/N], runs
+```
+
+### Self-Hosted Sync Server ($0 Docker Setup)
+
+```console
+git clone https://github.com/aotlover9-base-eth/forgehub.git
+cd forgehub
+cp .env.example .env                    # set FORGEHUB_SECRET_KEY and FORGEHUB_DOMAIN
+docker compose up -d --build
+```
+
+Point your CLI at your server:
+
+```console
+export FORGEHUB_REGISTRY=https://localhost
+fg login                                # browser device-code approval
+fg push hello --public
+fg run alice/docker-setup
+```
+
+> Linux CLI builds from source cleanly via the pinned toolchain in `rust-toolchain.toml` (no prebuilt release tarballs shipped here yet). Self-hosted deployments also include a web dashboard once running (`docker compose up`). Deployment guide: [docs/deploy.md](docs/deploy.md).
+
+---
+
+## Under the Hood & The Nerdy Stuff
+
+All the architecture specs, security guarantees, benchmarks, CLI tables, and environment knobs live down here.
+
+<div align="left">
 
 ![Release](https://img.shields.io/badge/release-v0.1.6-FFFFFF?style=flat-square&labelColor=0D1117)
-![Tests](https://img.shields.io/badge/tests-617%20passing-2EA043?style=flat-square&labelColor=0D1117)
+![Tests](https://img.shields.io/badge/tests-630%20passing-2EA043?style=flat-square&labelColor=0D1117)
 ![License](https://img.shields.io/badge/license-MIT-9E9E9E?style=flat-square&labelColor=0D1117)
-![Platform](https://img.shields.io/badge/platform-Linux-6E7F8D?style=flat-square&labelColor=0D1117)
-
 ![Rust](https://img.shields.io/badge/Rust-DEA584?style=flat-square&logo=rust&logoColor=black&labelColor=0D1117)
 ![axum](https://img.shields.io/badge/axum-0.8-5B8DEF?style=flat-square&labelColor=0D1117)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black&labelColor=0D1117)
@@ -20,269 +142,103 @@
 
 </div>
 
-You know that one perfect command - the one with six flags you
-can never quite remember? ForgeHub is its home. 🏠 Save it once
-in the web app or the terminal, and it is one short `fg` away on
-every machine you own - with the full commands, owner, version
-and hash shown **before** anything executes. No more digging
-through shell history, no more "it worked on my old laptop".
+### Architecture & Metrics
 
-## ⚡ Overview
+- **Zero-unsafe core & CLI:** `#![forbid(unsafe_code)]` enforced on `forge-core` and `forge-cli`, sharing one canonical YAML parser, danger linter, secret scanner, and SHA-256 hasher with the Axum `0.8` server.
+- **Single-file SQLite backend:** `WAL` mode + `FTS5` full-text search, immutable version history, optimistic concurrency (`ETag` / `412`), Argon2id password hashing, SHA-256 hashed bearer tokens, and server-rendered fallback pages at `/s/<owner>/<name>` (zero JS required; private snippets always answer `404`).
+- **Footprint & bounds:** ~10 MB CLI binary, ~5 ms `--version` startup, text-only YAML snippets capped at `<= 64 KiB` (no binary uploads), zero external CDNs or telemetry.
+- **Test coverage:** `546` Rust tests (`208` CLI, `215` Core including 10 doctests, `123` Server + 2 `#[ignore]`d perf benchmarks) and `84` Vitest tests (`15` suites), plus WCAG 2.2 AA `axe` checks and tokenized UI styling (`~750` i18n strings ready for translation).
+- **Engineering log:** `22` core build milestones + `29` Peak hardening packages recorded in [PROGRESS.md](PROGRESS.md) and [reports/](reports/).
 
-- **Total cost: $0** - self-hosted, one `docker compose up` and
-  the whole thing (server + web app) is yours
-- **One command, every machine** - `fg ubuntu-setup` fetches,
-  shows, asks, runs. That is the whole trick, done properly
-- **Safety is the product** - other people's snippets need a
-  typed `yes`, a changed snippet shows a diff and asks again,
-  and nothing runs silently, ever
-- **Runbooks, not just snippets** - group snippets into
-  ordered collections and run the whole set with one command,
-  each step confirmed in turn
-- **Tested like it matters** - 535 Rust + 82 web tests, CI on
-  every push, secret scanning on every save
-- **Featherweight** - the CLI binary is about 10 MB, answers
-  `--version` in about 5 ms, the server is a single SQLite
-  file, and snippets are text only (≤ 64 KiB - no uploads,
-  no binaries)
+### Enforced Safety Boundaries
 
-Built with Rust (CLI + axum/SQLite server) and a React 19 web app.
+- **Nothing executes unseen:** Every run renders substituted commands, owner, version, and hash before execution.
+- **Graduated consent:** Own snippet -> `[y/N]`. Another user's snippet -> first time requires typing `yes` to pin the SHA-256 hash in `trust.db`.
+- **Fail-closed automation:** Non-TTY runs exit `2` on unskippable trust prompts; `-y` cannot override hash changes or first-time foreign trust.
+- **Terminal spoofing defense:** Strips ANSI escapes, carriage returns, and Unicode bidi/isolate control characters before displaying remote snippet fields.
+- **Bounded exception (`ADR 0011`):** Collection share links grant read-only access with expiration and revocation, never execution permissions.
 
-**Jump to:** [Quickstart](#-quickstart---server-docker) ·
-[CLI](#%EF%B8%8F-quickstart---cli) · [Screenshots](#-screenshots) ·
-[Commands](#-commands) · [Safety](#%EF%B8%8F-safety-rules-enforced-not-optional) ·
-[Configuration](#%EF%B8%8F-configuration) · [Docs](#-documentation)
+Details: [docs/security.md](docs/security.md) · [docs/threat-model.md](docs/threat-model.md).
 
-![ForgeHub landing page](docs/screenshots/landing.jpg)
+<details>
+<summary><strong>Full CLI Command Reference (Local, Cloud, Utility & Flags)</strong></summary>
 
-## ✨ What is inside
+<br/>
 
-- **Snippets with versions** - every push is a new immutable
-  version; `fg history` shows them and `fg rollback` republishes
-  an old version's content as a new one (history is never
-  rewritten)
-- **Typed parameters** - declare `{{name:type}}` prompts
-  (text, choice, number, path, yes/no, secret); secrets are
-  asked for hidden and never shown in the run plan
-- **Collections** - ordered runbooks in the CLI and on the web;
-  run one end to end, or share it with an expiring, revocable
-  read-only link
-- **Public pages** - every public snippet gets a shareable,
-  read-only page at `/s/<owner>/<name>` that works without
-  JavaScript; private snippets answer 404 there, always
-- **Imports** - mine your shell history for repeated commands,
-  or import a GitHub Gist; likely secrets are filtered before
-  anything is stored
-- **Activity and stats that are yours** - a per-account
-  activity log (sign-ins, pushes, forks, token changes, trust
-  grants; exportable as JSON) and usage stats counted per
-  runner, never per owner
-- **A CLI that respects you** - fuzzy `fg find`, `fg lint`
-  before you run, `fg config` for settings, grouped help,
-  dynamic completions, network retries that honour
-  `Retry-After`, and `forgehub self-check` to verify your
-  binary against the published checksums
-- **Internationalisation groundwork** - every web string
-  lives in one message catalogue (about 430 strings), ready
-  for the first real translation; English ships today
+**Local** (offline, `~/.forgehub`):
 
-## 🚀 Quickstart - server (Docker)
-
-```console
-git clone https://github.com/aotlover9-base-eth/forgehub.git
-cd forgehub
-cp .env.example .env        # set FORGEHUB_SECRET_KEY and FORGEHUB_DOMAIN
-docker compose up -d --build
-```
-
-Open `https://<FORGEHUB_DOMAIN>` (default `https://localhost`),
-create an account. Details: [docs/deploy.md](docs/deploy.md).
-
-## ⌨️ Quickstart - CLI
-
-```console
-cargo install --path crates/forge-cli   # from the clone; toolchain pinned in rust-toolchain.toml
-forgehub alias install                  # adds the `fg` alias
-fg init
-fg record hello             # capture shell: run `echo hello`, then `end`
-fg hello                    # shows the commands, asks [y/N], runs
-```
-
-Connect it to your server:
-
-```console
-export FORGEHUB_REGISTRY=https://localhost   # your server's URL
-fg login                    # device-code flow: approve in the browser
-fg push hello --public      # publish a local snippet
-fg run alice/docker-setup   # run anyone's public snippet (trust flow below)
-```
-
-There are no prebuilt binaries: build the CLI from source as
-above. ForgeHub is Linux-only - on other systems, use the web
-app in a browser. The intro video lives in
-[web/public/video](web/public/video/).
-
-## 📸 Screenshots
-
-The design is the "Observe" look: one dark theme,
-monochrome glass over a drifting smoke backdrop, white as
-the only accent. The landing page is a standalone glass
-scene with an Instrument Serif headline; the signed-in app
-is Roboto Flex. Every capture below is the real app, taken
-from a local server with a seeded demo account.
-
-| Landing | Library |
+| Command | Purpose |
 |---|---|
-| ![Landing](docs/screenshots/landing.jpg) | ![Library](docs/screenshots/library.jpg) |
+| `fg <name>` / `fg run <name>` | Preview substituted commands + hash, ask confirmation, execute |
+| `fg record <name>` | Stepwise paste capture (`:undo`, `:cancel`, blank line to save; `--live` for shell hook) |
+| `fg new` | Create snippet from template in `$EDITOR` |
+| `fg list` · `fg show <name>` · `fg search <text>` | Inspect and search local snippets |
+| `fg find <text>` | Fuzzy search across local snippets and cached cloud names |
+| `fg lint <name>` | Danger lints + secret scan (`0` clean, `1` warnings, `2` blocking) |
+| `fg edit` · `fg rename` · `fg delete` · `fg tag` · `fg clone` | Manage local snippet files |
+| `fg parameterize <name>` | Extract repeated URLs/paths into `{{variable}}` prompts |
+| `fg import` · `fg export` | Import/export YAML snippets (Forgenesis supported) |
+| `fg analyze` · `fg stats` | Offline bash/zsh/fish history miner and run statistics |
+| `fg backup` · `fg restore` | Tar archive backup/restore of `~/.forgehub` |
 
-| Home | A snippet |
+**Cloud** (requires `fg login`):
+
+| Command | Purpose |
 |---|---|
-| ![Home](docs/screenshots/home.jpg) | ![Snippet page](docs/screenshots/snippet.jpg) |
+| `fg login` · `fg logout` · `fg whoami` | RFC-8628 device-code auth and session state |
+| `fg push <name> [--public]` | Publish snippet or create a new immutable version |
+| `fg pull <name>` | Pull remote snippet to local library |
+| `fg status` · `fg diff <name>` | Compare local vs cloud revisions |
+| `fg history <name>` · `fg rollback <name>` | View version log or republish an older revision |
+| `fg fork <owner>/<name>` | Fork public snippet into your account |
+| `fg edit <owner>/<name>` | Edit remote snippet cleanly and push updated version |
+| `fg collection` | Create, order, share, and execute multi-snippet runbooks |
+| `fg remote list\|show\|delete\|visibility\|search` | Manage server-side snippets directly |
+| `fg trust list\|add\|show\|revoke <owner>/<name>` | Manage local `trust.db` approvals |
+| `fg activity` | View/export account activity events |
 
-| A collection | Explore |
-|---|---|
-| ![Collection page](docs/screenshots/collection.jpg) | ![Explore](docs/screenshots/explore.jpg) |
+**Utility:** `fg ui` (ratatui TUI) · `fg doctor` · `fg config` · `fg cache list|clear|prune|path` · `fg update --check` · `forgehub self-check` · `fg completions <shell>` · `fg alias install|uninstall|show` · `fg help <topic>`.
 
-| New snippet editor | Profile |
-|---|---|
-| ![Editor](docs/screenshots/editor.jpg) | ![Profile](docs/screenshots/profile.jpg) |
+**Common flags:** `--json` · `--dry-run` · `-y` (own snippets only) · `--offline` · `--color auto|always|never` (`NO_COLOR`) · `-v`.
 
-Settings and the public snippet page (server-rendered, no
-JavaScript):
+See [docs/cli-reference.md](docs/cli-reference.md) and [docs/user-guide.md](docs/user-guide.md).
 
-| Settings | Public page |
-|---|---|
-| ![Settings](docs/screenshots/settings.jpg) | ![Public page](docs/screenshots/public-page.jpg) |
+</details>
 
-## 🎨 Design
+<details>
+<summary><strong>Environment Configuration (CLI & Server Variables)</strong></summary>
 
-- **One dark theme** - monochrome "liquid glass" surfaces
-  over a fixed smoke backdrop; white is the only accent
-  (the active nav pill, filled buttons), error red kept.
-  There is no theme switch: the design is the theme
-- **Instrument Serif on the landing page only**; the
-  signed-in app is Roboto Flex throughout. Both fonts are
-  self-hosted like every other asset - no CDNs, no
-  third-party fonts or scripts
-- **Colour comes from tokens, never hard-coded** - the
-  `.observe-app` scope re-points the Material colour roles
-  to the monochrome glass values, so every screen,
-  including the Peak-era collections, imports and activity
-  screens, wears the same design
-- **Responsive shell** - navigation rail on desktop, pinned
-  glass bar on small screens; entrance and route
-  animations are reduced-motion safe; WCAG 2.2 AA checked
-  by an axe sweep over every route, and a 36-screenshot
-  visual regression suite guards the look
-  (`scripts/visual-web.sh`)
-
-## 🧰 Commands
-
-**Local** (offline, in `~/.forgehub`):
-
-| Command | Does |
-|---|---|
-| `fg <name>` / `fg run <name>` | Show a snippet's commands, ask, run it |
-| `fg record <name>` | Record a shell session as a snippet |
-| `fg new` | Create from a template in `$EDITOR`; validation errors loop back in |
-| `fg list` · `fg show <name>` · `fg search <text>` | Browse the local library |
-| `fg find <text>` | Fuzzy-find by name across the local library and cached cloud names |
-| `fg lint <name>` | Danger lints + secret scan without running anything (exit 0 clean, 1 warnings, 2 blocking) |
-| `fg edit` · `fg rename` · `fg delete` · `fg tag` · `fg clone` | Manage snippets |
-| `fg parameterize <name>` | Turn repeated literals into prompted variables |
-| `fg import` · `fg export` | Move snippets as YAML (Forgenesis files included) |
-| `fg analyze` · `fg stats` | Mine shell history; show run statistics |
-| `fg backup` · `fg restore` | Archive / restore the whole library |
-
-**Cloud** (needs `fg login`):
-
-| Command | Does |
-|---|---|
-| `fg login` · `fg logout` · `fg whoami` | Browser device-code login; session info |
-| `fg push <name> [--public]` | Upload; re-push creates a new version |
-| `fg pull <name>` | Download a cloud snippet into the local library |
-| `fg status` · `fg diff <name>` | Local vs cloud: ahead / behind / diverged |
-| `fg history <name>` · `fg rollback <name>` | Version history; republish an old version as a new one |
-| `fg fork <owner>/<name>` | Copy a public snippet into your account |
-| `fg edit <owner>/<name>` | Edit your cloud snippet; pushes the result as a new version after confirmation |
-| `fg collection` | Ordered runbooks: create, add, reorder, share, run end to end |
-| `fg remote list` | List your snippets on the server |
-| `fg trust list` · `fg trust revoke <owner>/<name>` | Manage run approvals |
-| `fg activity` | Your account activity log (also in the web app, exportable) |
-
-**Utility:** `fg ui` (terminal browser) · `fg doctor` (health
-check) · `fg config` (read/write local settings) ·
-`fg cache list|clear|prune` · `fg update --check` ·
-`forgehub self-check` (verify the binary against the
-published checksums) · `fg completions <shell>` ·
-`fg alias show` · `fg help <topic>`
-
-**Flags that matter:** `--json` (machine-readable output) ·
-`-y` (skip `[y/N]` on your own snippets - never skips trust
-prompts) · `--offline` (run from cache, cloud fails fast) ·
-`--color auto|always|never` and `NO_COLOR` · `-v` (request
-log).
-
-Full reference: [docs/cli-reference.md](docs/cli-reference.md) ·
-[docs/user-guide.md](docs/user-guide.md)
-
-## 🛡️ Safety rules (enforced, not optional)
-
-- Nothing runs unseen: every run prints the full command list first.
-- Your snippet: `[y/N]`. Someone else's, first time: type `yes`.
-- Approval is pinned to the content hash. Changed content: you
-  see a diff and approve again. `-y` never skips this.
-- No interactive terminal: unskippable prompts fail closed (exit 2).
-- A secret scanner blocks likely credentials at record, push and
-  web save. Findings name the kind and line, never the value.
-- Passwords argon2id-hashed; tokens SHA-256 at rest, shown once.
-  No telemetry. No third-party scripts or fonts.
-- One bounded exception, documented in ADR 0011: collection
-  share links are read-only bearer grants - expiring,
-  revocable, and they never grant running anything.
-
-Detail: [docs/security.md](docs/security.md) ·
-[docs/threat-model.md](docs/threat-model.md)
-
-## ⚙️ Configuration
+<br/>
 
 | Variable | Meaning |
 |---|---|
-| `FORGEHUB_REGISTRY` | CLI: server URL (or `--registry`, or `fg config`) |
-| `FORGEHUB_HOME` | CLI: local library location (default `~/.forgehub`) |
-| `FORGEHUB_TOKEN` | CLI: token from the environment, for scripts |
-| `FORGEHUB_CREDENTIAL_STORE` | CLI: `auto` (default) / `file` / `keyring` - OS keyring vs credentials file |
-| `FORGEHUB_SECRET_KEY` | Server: session secret, ≥ 32 random bytes (`.env`) |
-| `FORGEHUB_DOMAIN` | Server (compose/Caddy): domain to serve, default `localhost` |
-| `FORGEHUB_ALLOW_SIGNUP` | Server: allow public account creation (`true`/`false`) |
-| `FORGEHUB_BASE_URL` | Server: public base URL, used for links and public-page metadata |
-| `FORGEHUB_GIST_API_BASE` | Server: GitHub API base for Gist import (default `https://api.github.com`; point it somewhere unreachable to disable outbound fetches) |
-| `FORGEHUB_SMTP_URL` | Server: SMTP URL for password-reset mail, e.g. `smtps://user:pass@host:465` |
-| `FORGEHUB_MAIL_FROM` | Server: From address for outgoing mail |
+| `FORGEHUB_REGISTRY` | CLI: registry URL (or pass `--registry` / configure via `fg config`) |
+| `FORGEHUB_HOME` | CLI: local snippet directory (default `~/.forgehub`) |
+| `FORGEHUB_TOKEN` | CLI: bearer token override for automation |
+| `FORGEHUB_CREDENTIAL_STORE` | CLI: `auto` (default), `file`, or `keyring` |
+| `FORGEHUB_SECRET_KEY` | Server: session signing key (`>= 32` random bytes) |
+| `FORGEHUB_DOMAIN` | Server (Compose/Caddy): served hostname (default `localhost`) |
+| `FORGEHUB_ALLOW_SIGNUP` | Server: enable/disable public registration (`true`/`false`) |
+| `FORGEHUB_BASE_URL` | Server: external base URL for share/public metadata |
+| `FORGEHUB_TRUST_PROXY` | Server: honor `X-Forwarded-For` / `X-Real-IP` only from loopback/private proxy peers (`true` in Compose, `false` default) |
+| `FORGEHUB_GIST_API_BASE` | Server: GitHub API base for Gist imports (default `https://api.github.com`) |
+| `FORGEHUB_SMTP_URL` | Server: SMTP URL for password-reset emails |
+| `FORGEHUB_MAIL_FROM` | Server: sender address for password-reset emails |
 
-## 📚 Documentation
+</details>
 
-[User guide](docs/user-guide.md) · [CLI reference](docs/cli-reference.md) ·
-[API](docs/api.md) · [OpenAPI](docs/openapi.yaml) ·
-[Self-hosting](docs/self-hosting.md) · [Deploy](docs/deploy.md) ·
-[Operations](docs/operations.md) · [FAQ](docs/faq.md) ·
-[Known gaps](docs/known-gaps.md) · [Forgenesis migration](docs/forgenesis-migration.md) ·
-[Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) ·
-[Changelog](CHANGELOG.md) · [Demo data pack](demo-data/) - 105 starter snippets + loader
-
-## 🔧 Development
+### Development Checks
 
 ```console
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cd web && npm run lint && npm run typecheck && npm test && npm run build
+cd web && npm ci --legacy-peer-deps && npm run lint && npm run typecheck && npm test -- --run && npm run build
 ```
 
-History: 22 build steps, then the Peak phase (29 work
-packages: UI overhaul, CLI overhaul, new features) - one
-commit + report each - [PROGRESS.md](PROGRESS.md),
-[reports/](reports/).
+### Documentation
+
+[User Guide](docs/user-guide.md) · [CLI Reference](docs/cli-reference.md) · [API](docs/api.md) · [OpenAPI](docs/openapi.yaml) · [Self-Hosting](docs/self-hosting.md) · [Deploy](docs/deploy.md) · [Operations](docs/operations.md) · [FAQ](docs/faq.md) · [Known Gaps](docs/known-gaps.md) · [Forgenesis Migration](docs/forgenesis-migration.md) · [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Demo Data Pack](demo-data/) (105 starter snippets)
 
 ## License
 

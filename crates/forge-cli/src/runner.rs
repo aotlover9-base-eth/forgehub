@@ -100,6 +100,7 @@ fn effective_cwd(
     snippet: &Snippet,
     step: Option<&Step>,
     values: &BTreeMap<String, String>,
+    env: &BTreeMap<String, String>,
     base: &Path,
 ) -> PathBuf {
     let raw = step
@@ -108,7 +109,7 @@ fn effective_cwd(
     match raw {
         Some(raw) => {
             let substituted = subst(raw, values);
-            let expanded = forge_core::vars::expand_path(&substituted, values);
+            let expanded = forge_core::vars::expand_path(&substituted, env);
             forge_core::vars::resolve_against(base, &expanded)
         }
         None => base.to_path_buf(),
@@ -116,17 +117,32 @@ fn effective_cwd(
 }
 
 fn which_on_path(program: &str, env: &BTreeMap<String, String>) -> bool {
-    if program.contains('/') {
-        return Path::new(program).exists();
+    let is_exec = |p: &Path| -> bool {
+        let Ok(md) = std::fs::metadata(p) else {
+            return false;
+        };
+        if !md.is_file() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            md.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    };
+    if program.contains('/') || program.contains('\\') {
+        return is_exec(Path::new(program));
     }
     let path_var = env
         .get("PATH")
         .cloned()
         .or_else(|| std::env::var("PATH").ok())
         .unwrap_or_default();
-    path_var
-        .split(':')
-        .any(|dir| Path::new(dir).join(program).exists())
+    std::env::split_paths(&path_var).any(|dir| is_exec(&dir.join(program)))
 }
 
 /// Evaluate a condition; every present field must hold (AND).
@@ -137,12 +153,12 @@ fn condition_met(
     values: &BTreeMap<String, String>,
     base: &Path,
 ) -> bool {
-    let cwd = effective_cwd(snippet, Some(step), values, base);
     let env = effective_env(snippet, Some(step), values);
+    let cwd = effective_cwd(snippet, Some(step), values, &env, base);
     if let Some(p) = &cond.exists {
         let path = forge_core::vars::resolve_against(
             &cwd,
-            &forge_core::vars::expand_path(&subst(p, values), values),
+            &forge_core::vars::expand_path(&subst(p, values), &env),
         );
         if !path.exists() {
             return false;
@@ -151,7 +167,7 @@ fn condition_met(
     if let Some(p) = &cond.missing {
         let path = forge_core::vars::resolve_against(
             &cwd,
-            &forge_core::vars::expand_path(&subst(p, values), values),
+            &forge_core::vars::expand_path(&subst(p, values), &env),
         );
         if path.exists() {
             return false;
@@ -163,10 +179,11 @@ fn condition_met(
         }
     }
     if let Some(name) = &cond.env {
+        let resolved_name = subst(name, values);
         let present = env
-            .get(name)
+            .get(&resolved_name)
             .cloned()
-            .or_else(|| std::env::var(name).ok())
+            .or_else(|| std::env::var(&resolved_name).ok())
             .is_some_and(|v| !v.is_empty());
         if !present {
             return false;
@@ -329,8 +346,8 @@ fn run_step(
     total: usize,
 ) -> i32 {
     let shell = snippet.effective_shell();
-    let cwd = effective_cwd(snippet, Some(step), values, base);
     let env = effective_env(snippet, Some(step), values);
+    let cwd = effective_cwd(snippet, Some(step), values, &env, base);
     let code = if let Some(command) = &step.command {
         let rendered = subst(command, values);
         // Peak C2: the label is display only - when it falls
@@ -338,10 +355,10 @@ fn run_step(
         // executed text above keeps the real values).
         let masked;
         let label = if let Some(name) = &step.name {
-            name.as_str()
+            crate::cmds::escape_display(name)
         } else {
             masked = subst(command, &forge_core::vars::display_values(snippet, values));
-            masked.as_str()
+            crate::cmds::escape_display(&masked)
         };
         eprintln!("[{}/{}] {}", index + 1, total, label);
         run_command_with_retries(shell, &rendered, step, &cwd, &env)
@@ -412,22 +429,35 @@ fn run_script(
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos())
     ));
-    std::fs::create_dir(&dir).with_context(|| format!("creating {}", dir.display()))?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .with_context(|| format!("creating {}", dir.display()))?;
     }
+    #[cfg(not(unix))]
+    std::fs::create_dir(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let _guard = TempDirGuard(dir.clone());
     let file = dir.join("script.sh");
-    std::fs::write(&file, body).with_context(|| format!("writing {}", file.display()))?;
-    #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))?;
+        use std::io::Write as _;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o700);
+        }
+        let mut f = opts
+            .open(&file)
+            .with_context(|| format!("creating {}", file.display()))?;
+        f.write_all(body.as_bytes())
+            .with_context(|| format!("writing {}", file.display()))?;
     }
-    let cwd = effective_cwd(snippet, None, values, base);
     let env = effective_env(snippet, None, values);
+    let cwd = effective_cwd(snippet, None, values, &env, base);
     let status = Command::new(snippet.effective_shell())
         .arg(&file)
         .current_dir(&cwd)
@@ -473,7 +503,7 @@ pub fn execute(
                     "[{}/{}] skipped (condition not met): {}",
                     i + 1,
                     total,
-                    step.label()
+                    crate::cmds::escape_display(&step.label())
                 );
                 skipped += 1;
                 continue;
@@ -495,13 +525,13 @@ pub fn execute(
         }
     }
     // `always` steps run even after a failure.
-    for step in &always {
+    for (i, step) in always.iter().enumerate() {
         if let Some(cond) = &step.condition {
             if !condition_met(cond, snippet, step, values, base) {
                 continue;
             }
         }
-        let code = run_step(snippet, step, values, base, 0, always.len());
+        let code = run_step(snippet, step, values, base, i, always.len());
         if code != 0 && result == 0 {
             result = code;
         }
@@ -550,7 +580,7 @@ pub fn execute_stepwise(
                     "[{}/{}] skipped (condition not met): {}",
                     i + 1,
                     total,
-                    step.label()
+                    crate::cmds::escape_display(&step.label())
                 );
                 skipped += 1;
                 continue;
@@ -574,7 +604,7 @@ pub fn execute_stepwise(
             "[{}/{}] {} - {}",
             i + 1,
             total,
-            step.label(),
+            crate::cmds::escape_display(&step.label()),
             crate::cmds::escape_display(&display)
         );
         match crate::prompt::ask_step(stdin) {
@@ -606,13 +636,13 @@ pub fn execute_stepwise(
             }
         }
     }
-    for step in &always {
+    for (i, step) in always.iter().enumerate() {
         if let Some(cond) = &step.condition {
             if !condition_met(cond, snippet, step, values, base) {
                 continue;
             }
         }
-        let code = run_step(snippet, step, values, base, 0, always.len());
+        let code = run_step(snippet, step, values, base, i, always.len());
         if code != 0 && result == 0 {
             result = code;
         }

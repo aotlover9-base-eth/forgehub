@@ -10,6 +10,7 @@ import {
   DialogActions,
   EmptyState,
   ErrorState,
+  FilterChip,
   Icon,
   IconButton,
   ListItem,
@@ -39,7 +40,7 @@ import CollectionsPanel from './CollectionsPanel';
 import ImportPanel from './ImportPanel';
 import LibraryStats from './LibraryStats';
 import type { Snippet, Visibility } from '../api/types';
-import { relativeTime } from '../validation';
+import { relativeTime, tagIssue } from '../validation';
 import { fmt, m } from '../i18n/messages';
 
 const FILTERS: { id: VisibilityFilter; label: string }[] = [
@@ -270,10 +271,10 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
             <md-chip-set aria-label={m.library.filterAria}>
               {FILTERS.map((f) => (
-                <md-filter-chip
+                <FilterChip
                   key={f.id}
                   label={f.label}
-                  selected={filter === f.id || undefined}
+                  selected={filter === f.id}
                   onClick={() => setFilter(f.id)}
                 />
               ))}
@@ -308,12 +309,13 @@ export default function DashboardPage() {
           <Card variant="filled">
             <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
               <strong>
-                {fmt(m.library.selectedCount, { count: selected.size })}
+                {fmt(m.library.selectedCount, { count: selectedSnippets.length })}
               </strong>
               <span style={{ flex: 1 }} />
               <Menu
                 buttonLabel={m.library.setVisibilitySelected}
                 buttonIcon="visibility"
+                disabled={selectedSnippets.length === 0}
                 items={VISIBILITIES.map((v) => ({ id: v, label: fmt(m.library.makeVisibility, { visibility: v }) }))}
                 onSelect={(id) =>
                   void runBulk(m.library.bulkVisibilityLabel, (s) =>
@@ -325,13 +327,13 @@ export default function DashboardPage() {
                   )
                 }
               />
-              <Button variant="text" icon="sell" disabled={selected.size === 0} onClick={() => setTagOpen(true)}>
+              <Button variant="text" icon="sell" disabled={selectedSnippets.length === 0} onClick={() => setTagOpen(true)}>
                 {m.library.addTag}
               </Button>
               <Button
                 variant="text"
                 icon="delete"
-                disabled={selected.size === 0}
+                disabled={selectedSnippets.length === 0}
                 onClick={() => setBulkDeleteOpen(true)}
               >
                 {m.library.delete}
@@ -521,7 +523,7 @@ export default function DashboardPage() {
 
       <ConfirmDialog
         open={bulkDeleteOpen}
-        headline={fmt(m.library.deleteManyHeadline, { count: selected.size, word: selected.size === 1 ? m.library.savedOne : m.library.savedMany })}
+        headline={fmt(m.library.deleteManyHeadline, { count: selectedSnippets.length, word: selectedSnippets.length === 1 ? m.library.savedOne : m.library.savedMany })}
         content={m.library.deleteManyContent}
         confirmLabel="Delete"
         danger
@@ -533,22 +535,24 @@ export default function DashboardPage() {
       />
 
       <md-dialog open={tagOpen || undefined} onClose={() => setTagOpen(false)}>
-        <div slot="headline">{fmt(m.library.tagDialogHeadline, { count: selected.size })}</div>
+        <div slot="headline">{fmt(m.library.tagDialogHeadline, { count: selectedSnippets.length })}</div>
         <div slot="content">
           <TextField
             label={m.library.tagLabel}
             value={tagDraft}
             onChange={setTagDraft}
+            errorText={tagDraft.trim() ? tagIssue(tagDraft) ?? undefined : undefined}
             supportingText={m.library.tagHint}
           />
         </div>
         <div slot="actions">
           <DialogActions
             confirmLabel={m.library.tagConfirm}
-            confirmDisabled={tagDraft.trim() === ''}
+            confirmDisabled={tagDraft.trim() === '' || tagIssue(tagDraft) !== null}
             onCancel={() => setTagOpen(false)}
             onConfirm={() => {
               const tag = tagDraft.trim().toLowerCase();
+              if (tagIssue(tag) !== null) return;
               setTagOpen(false);
               setTagDraft('');
               void runBulk(m.library.bulkTagLabel, (s) =>

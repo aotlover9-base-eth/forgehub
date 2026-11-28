@@ -1,17 +1,15 @@
-//! `fg record`: capture a shell session's history as a snippet.
+//! `fg record`: create a stepwise snippet by pasting commands one by one
+//! (default), or capture a live shell session (`--live`).
 //!
-//! The recorder starts the user's shell interactively, arranged so
+//! By default, commands are pasted/typed step-by-step and saved without
+//! executing anything on the host. Pressing Enter on an empty line (or
+//! typing `:done`, or EOF) finishes; `:undo` drops the last step;
+//! `:cancel` aborts cleanly.
+//!
+//! With `--live`, the recorder starts the user's shell interactively so
 //! the session's history lands in a private temp file, waits for the
-//! shell to exit, and turns the recorded lines into steps. The finish
-//! word is `end` (not `exit`, which reads as "close my terminal"):
-//! bash gets an `end` shell function via a generated `--rcfile`;
-//! zsh - where `end` is also a reserved word - gets an Enter-key
-//! (zle) widget via generated `ZDOTDIR` startup files; fish - where
-//! `end` is a reserved keyword and `HISTFILE` is ignored - gets an
-//! Enter-key binding plus an `XDG_DATA_HOME` redirect so its own
-//! history file lands in the temp dir. Unrecognized shells keep
-//! the plain `HISTFILE` spawn and the honest `exit` instruction.
-//! Every line is secret-scanned (forge-core, ADR 0007): a finding
+//! shell to exit, and turns the recorded lines into steps.
+//! Every line is secret-scanned (`forge-core`, ADR 0007): a finding
 //! refuses the save unless the user explicitly accepts the redacted
 //! version.
 
@@ -20,7 +18,7 @@ use crate::store::Store;
 use anyhow::{Context, Result};
 use forge_core::model::StepSpec;
 use forge_core::Snippet;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -107,7 +105,8 @@ const FISH_FINISH_INIT: &str = "function __forgehub_finish; \
     if test (count (commandline)) -eq 1; \
     and test (commandline | string trim) = end; exit; end; \
     commandline -f execute; end; \
-    bind \\r __forgehub_finish; bind \\n __forgehub_finish";
+    bind \\r __forgehub_finish; bind \\n __forgehub_finish; \
+    bind -M insert \\r __forgehub_finish 2>/dev/null; bind -M insert \\n __forgehub_finish 2>/dev/null";
 
 /// Everything needed to spawn a recording shell and read its history
 /// back, computed purely so it can be unit-tested.
@@ -170,13 +169,14 @@ pub fn launch_plan(kind: ShellKind, tmp_dir: &Path, pid: u32) -> LaunchPlan {
                  ZDOTDIR={}\n",
                 sh_quote(&zdotdir)
             );
-            // SAVEHIST is forced because a stock zsh defaults it to
-            // 0, which would silently save no history at all; the
-            // file it writes to is our temp HISTFILE either way.
+            // HISTSIZE + SAVEHIST are forced because stock zsh defaults
+            // SAVEHIST to 0 and HISTSIZE to 30; the file it writes to
+            // is our temp HISTFILE either way.
             let zshrc = format!(
                 "# Written by `forgehub record` for this session only.\n\
                  if [ -f \"$HOME/.zshrc\" ]; then source \"$HOME/.zshrc\"; fi\n\
                  HISTFILE={}\n\
+                 HISTSIZE=10000\n\
                  SAVEHIST=10000\n",
                 sh_quote(&hist)
             ) + ZSH_FINISH_RC;
@@ -224,10 +224,10 @@ pub fn launch_plan(kind: ShellKind, tmp_dir: &Path, pid: u32) -> LaunchPlan {
     }
 }
 
-/// Extract raw commands from history-file text. Fish history uses its
-/// `- cmd:` record format (parsed with the same parser `fg analyze`
-/// uses, so escaped multi-line commands survive whole); other shells
-/// store one command per line.
+/// Extract raw commands from history-file text. Uses the shared
+/// history parser across fish/zsh/bash so escaped multi-line fish
+/// commands, zsh `EXTENDED_HISTORY` timestamps, and bash
+/// `HISTTIMEFORMAT` headers are handled cleanly.
 #[must_use]
 pub fn commands_from_history(text: &str, fish_format: bool) -> Vec<String> {
     if fish_format {
@@ -236,7 +236,12 @@ pub fn commands_from_history(text: &str, fish_format: bool) -> Vec<String> {
             .map(|entry| entry.command)
             .collect()
     } else {
-        text.lines().map(str::to_string).collect()
+        let parsed = crate::analyze::parse_history_text(text);
+        if parsed.is_empty() {
+            text.lines().map(str::to_string).collect()
+        } else {
+            parsed.into_iter().map(|entry| entry.command).collect()
+        }
     }
 }
 
@@ -282,11 +287,77 @@ pub fn scan_and_maybe_redact(
     }
 }
 
-/// Run the interactive capture: prepare the per-shell launch plan,
-/// spawn the shell, wait, and read the history back.
+struct CleanupPathsGuard(Vec<PathBuf>);
+
+impl Drop for CleanupPathsGuard {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            if path.is_dir() {
+                let _ = std::fs::remove_dir_all(path);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+/// Capture commands step-by-step without executing anything on the host.
+/// Users paste or type one command per step (`Step N> `). Pressing Enter
+/// on a blank line, typing `:done`, or reaching EOF finishes; `:undo` drops
+/// the last step; `:cancel` aborts without saving.
+pub fn capture_stepwise(name: &str, stdin: &mut impl BufRead, is_tty: bool) -> Result<Vec<String>> {
+    if is_tty {
+        eprintln!("Recording `{name}` (stepwise — commands are saved, not executed).");
+        eprintln!(
+            "  Paste or type one command per step. Empty Enter (or `:done`) saves; `:undo` removes last; `:cancel` aborts."
+        );
+    }
+    let mut steps: Vec<String> = Vec::new();
+    let mut line = String::new();
+    loop {
+        if is_tty {
+            eprint!("Step {}> ", steps.len() + 1);
+            let _ = std::io::stderr().flush();
+        }
+        line.clear();
+        let n = stdin.read_line(&mut line).context("reading step input")?;
+        if n == 0 {
+            break;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed == ":done" {
+            break;
+        }
+        if trimmed == ":undo" {
+            if let Some(removed) = steps.pop() {
+                if is_tty {
+                    eprintln!("  removed step: {removed}");
+                }
+            } else if is_tty {
+                eprintln!("  nothing to undo");
+            }
+            continue;
+        }
+        if trimmed == ":cancel" || trimmed == ":abort" {
+            return Err(CliError::refused(
+                "forgehub: recording cancelled\n  what: snippet was discarded without saving\n  why: cancelled by user",
+            )
+            .into());
+        }
+        steps.push(trimmed.to_string());
+    }
+    Ok(steps)
+}
+
+/// Run the interactive live shell capture (`--live`): prepare the
+/// per-shell launch plan, spawn the shell, wait, and read the history back.
 pub fn capture_session(store: &Store, shell: &str) -> Result<Vec<String>> {
     store.ensure_dirs()?;
     let plan = launch_plan(shell_kind(shell), &store.tmp_dir(), std::process::id());
+    let mut cleanup = plan.cleanup_paths.clone();
+    cleanup.push(plan.history_path.clone());
+    let _guard = CleanupPathsGuard(cleanup);
+
     let _ = std::fs::remove_file(&plan.history_path);
     for dir in &plan.dirs {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -314,14 +385,6 @@ pub fn capture_session(store: &Store, shell: &str) -> Result<Vec<String>> {
         eprintln!("forgehub: note: the recording shell exited with {status}");
     }
     let text = std::fs::read_to_string(&plan.history_path).unwrap_or_default();
-    let _ = std::fs::remove_file(&plan.history_path);
-    for path in &plan.cleanup_paths {
-        if path.is_dir() {
-            let _ = std::fs::remove_dir_all(path);
-        } else {
-            let _ = std::fs::remove_file(path);
-        }
-    }
     Ok(clean_history(&commands_from_history(
         &text,
         plan.fish_format,
@@ -343,7 +406,8 @@ pub fn build_snippet(
         .iter()
         .map(|c| StepSpec::from_command(c.clone()))
         .collect();
-    snippet.created = forge_core::vars::builtins().get("TIMESTAMP").cloned();
+    snippet.source = Some("record".to_string());
+    snippet.created = Some(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string());
     snippet
 }
 
@@ -540,6 +604,24 @@ mod tests {
         let s = build_snippet("demo", "d", &["ci".to_string()], &["echo a".to_string()]);
         assert_eq!(s.name, "demo");
         assert_eq!(s.command_count(), 1);
+        assert_eq!(s.source.as_deref(), Some("record"));
         assert!(s.validate().is_ok());
+    }
+
+    #[test]
+    fn stepwise_capture_collects_steps_and_supports_undo_cancel() {
+        let out = capture_stepwise("demo", &mut cursor("echo one\necho two\n\n"), false).unwrap();
+        assert_eq!(out, vec!["echo one", "echo two"]);
+
+        let undone = capture_stepwise(
+            "demo",
+            &mut cursor("echo one\necho bad\n:undo\necho two\n:done\n"),
+            false,
+        )
+        .unwrap();
+        assert_eq!(undone, vec!["echo one", "echo two"]);
+
+        let err = capture_stepwise("demo", &mut cursor("echo one\n:cancel\n"), false).unwrap_err();
+        assert_eq!(crate::exit::code_of(&err), 2);
     }
 }

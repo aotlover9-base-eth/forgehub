@@ -60,7 +60,7 @@ export default function SnippetPage() {
   const [forkOpen, setForkOpen] = useState(false);
   const [forkName, setForkName] = useState(name);
 
-  const own = me.data?.username === owner;
+  const own = !!me.data?.username && me.data.username.toLowerCase() === owner.toLowerCase();
   const versionView = useSnippetVersion(owner, name, viewVersion);
   const versions = useVersions(owner, name, tab === 1);
   const forks = useForks(owner, name, tab === 2);
@@ -228,9 +228,15 @@ export default function SnippetPage() {
               <IconButton icon="report" label={m.snippet.reportLabel} onClick={() => setReportOpen(true)} />
             </>
           ) : null}
-          <a href={apiUrl(`/snippets/${owner}/${name}/raw`)} target="_blank" rel="noreferrer" aria-label={m.snippet.rawAria}>
-            <Button variant="text">{m.snippet.raw}</Button>
-          </a>
+          <Button
+            variant="text"
+            href={apiUrl(`/snippets/${owner}/${name}/raw`)}
+            target="_blank"
+            rel="noreferrer"
+            ariaLabel={m.snippet.rawAria}
+          >
+            {m.snippet.raw}
+          </Button>
         </div>
       </div>
 
@@ -312,38 +318,38 @@ export default function SnippetPage() {
             <Card variant="outlined">
               <md-list>
                 {(versions.data?.versions ?? []).map((v) => (
-                  <div key={v.version} style={{ display: 'flex', alignItems: 'center', gap: 'var(--fh-space-2)' }}>
-                    <Checkbox
-                      ariaLabel={fmt(m.snippet.selectVersionAria, { version: v.version })}
-                      checked={selected.includes(v.version)}
-                      onChange={() => toggleVersion(v.version)}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <md-list-item>
-                        <span slot="headline">
-                          {fmt(m.snippet.versionLine, { version: v.version, hash: v.short_hash })}
-                        </span>
-                        <span slot="supporting-text">
-                          {v.message || m.snippet.noMessage} ·{' '}
-                          <span title={new Date(v.created_at).toLocaleString()}>{relativeTime(v.created_at)}</span>
-                        </span>
-                      </md-list-item>
-                    </div>
-                    <Button
-                      variant="text"
-                      onClick={() => {
-                        setViewVersion(v.version);
-                        setTab(0);
-                      }}
-                    >
-                      {m.snippet.viewCode}
-                    </Button>
-                    {own && v.version !== s.version ? (
-                      <Button variant="text" onClick={() => setRollbackTarget(v.version)}>
-                        {m.snippet.rollBack}
+                  <md-list-item key={v.version}>
+                    <span slot="start">
+                      <Checkbox
+                        ariaLabel={fmt(m.snippet.selectVersionAria, { version: v.version })}
+                        checked={selected.includes(v.version)}
+                        onChange={() => toggleVersion(v.version)}
+                      />
+                    </span>
+                    <span slot="headline">
+                      {fmt(m.snippet.versionLine, { version: v.version, hash: v.short_hash })}
+                    </span>
+                    <span slot="supporting-text">
+                      {v.message || m.snippet.noMessage} ·{' '}
+                      <span title={new Date(v.created_at).toLocaleString()}>{relativeTime(v.created_at)}</span>
+                    </span>
+                    <span slot="end" style={{ display: 'inline-flex', gap: 'var(--fh-space-2)' }}>
+                      <Button
+                        variant="text"
+                        onClick={() => {
+                          setViewVersion(v.version);
+                          setTab(0);
+                        }}
+                      >
+                        {m.snippet.viewCode}
                       </Button>
-                    ) : null}
-                  </div>
+                      {own && v.version !== s.version ? (
+                        <Button variant="text" onClick={() => setRollbackTarget(v.version)}>
+                          {m.snippet.rollBack}
+                        </Button>
+                      ) : null}
+                    </span>
+                  </md-list-item>
                 ))}
               </md-list>
             </Card>

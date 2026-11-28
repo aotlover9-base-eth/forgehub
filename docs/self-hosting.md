@@ -41,7 +41,6 @@ SQLite suits a single-node instance (the Step 20 measurements:
 read p95 ≈ 1.6 ms at 50k snippets). The repository layer is
 trait-based so a Postgres backend is a contained future
 change, not a rewrite - see `docs/known-gaps.md`. The Docker
-image is maintained with the code but was not build-verified
-on the development machine (no Docker there); the first
-`docker compose up --build` on your host is the smoke test,
+image is maintained with the code and built in CI's `docker` job;
+`docker compose up --build` on your host verifies your `.env` and TLS setup,
 and `deploy.md` lists exactly what to check.

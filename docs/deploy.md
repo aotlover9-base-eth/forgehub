@@ -123,10 +123,9 @@ on `FORGEHUB_BIND` (default `127.0.0.1:8080`).
 
 ## Verification status
 
-The image and compose file are maintained with the code and
-statically reviewed, but they have **not** been built on the
-development machine (no Docker available there) - the first
-`docker compose up --build` on a real host is the smoke test:
+The Docker image is built and smoke-tested in CI (`docker` job in
+`.github/workflows/ci.yml`), while `docker compose up --build` on your host
+verifies your domain, Caddy TLS, and `.env`:
 check `/api/v1/health`, sign up in the web UI, and run the CLI
 against it (`fg login` with `FORGEHUB_REGISTRY` set to the
 deployment URL). The same binaries are covered locally by

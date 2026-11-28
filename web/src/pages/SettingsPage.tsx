@@ -258,13 +258,16 @@ function SecurityTab() {
                     <Button
                       variant="text"
                       onClick={() =>
-                        revokeSession.mutate(s.ref, {
-                          onSuccess: () => {
-                            if (s.current) navigate('/login');
-                            else toast({ message: m.settings.sessionRevoked });
+                        revokeSession.mutate(
+                          { ref: s.ref, current: s.current },
+                          {
+                            onSuccess: () => {
+                              if (s.current) navigate('/login');
+                              else toast({ message: m.settings.sessionRevoked });
+                            },
+                            onError: (e) => toast({ message: e.uiMessage }),
                           },
-                          onError: (e) => toast({ message: e.uiMessage }),
-                        })
+                        )
                       }
                     >
                       {m.settings.revoke}
@@ -458,7 +461,7 @@ function TokensTab() {
                 {!t.revoked_at ? (
                   <span slot="end">
                     <Button variant="text" onClick={() => setRevoking(t.id)}>
-                      Revoke
+                      {m.settings.revoke}
                     </Button>
                   </span>
                 ) : null}

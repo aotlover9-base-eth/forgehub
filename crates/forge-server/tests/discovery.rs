@@ -596,3 +596,62 @@ async fn admin_hide_and_ban() {
         .unwrap();
     assert_eq!(resp.status(), 200, "unbanned user can log in again");
 }
+
+#[tokio::test]
+async fn explore_cursor_pagination_and_banned_user_filter() {
+    let s = start().await;
+    let (anna, ac, ben, _bc) = seed(&s).await;
+    // Add two more public snippets so total public = 4 across anna + ben.
+    for n in ["k8s-clean", "zsh-reload"] {
+        let yaml =
+            format!("name: {n}\ndescription: extra {n}\ntags: [extra]\nsteps:\n  - echo {n}\n");
+        let r = s
+            .client
+            .post(format!("{}/api/v1/snippets", s.base))
+            .header("cookie", &anna)
+            .header("x-csrf-token", &ac)
+            .json(&serde_json::json!({
+                "name": n,
+                "visibility": "public",
+                "body": yaml,
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 201, "create {n}");
+    }
+    // Page 1 (limit=2) + Page 2 (cursor) should yield all 4 without double-skipping.
+    let (st1, p1) = get(&s, "/api/v1/explore?feed=recent&limit=2", None).await;
+    assert_eq!(st1, 200);
+    let c1 = p1["next_cursor"].as_str().expect("next_cursor page 1");
+    assert_eq!(p1["snippets"].as_array().unwrap().len(), 2);
+    let (st2, p2) = get(
+        &s,
+        &format!("/api/v1/explore?feed=recent&limit=2&cursor={c1}"),
+        None,
+    )
+    .await;
+    assert_eq!(st2, 200);
+    assert_eq!(
+        p2["snippets"].as_array().unwrap().len(),
+        2,
+        "page 2 must return remaining 2 items"
+    );
+    assert!(p2["next_cursor"].is_null());
+
+    // Ban ben -> ben's public snippet vanishes from explore & search.
+    forge_server::admin::run(&s.repos, &["ban-user".into(), "ben".into()])
+        .await
+        .unwrap();
+    let (_, ex) = get(&s, "/api/v1/explore?feed=recent&limit=10", None).await;
+    assert!(
+        !ex["snippets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["owner"] == "ben"),
+        "banned user's snippets must leave explore"
+    );
+    // Avoid unused warning for ben cookie in helper return.
+    let _ = ben;
+}

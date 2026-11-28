@@ -210,6 +210,44 @@ async fn forwarded_for_spoofing_does_not_reset_login_throttle() {
 }
 
 #[tokio::test]
+async fn trust_proxy_separates_forwarded_clients() {
+    let s = start(&[("FORGEHUB_TRUST_PROXY", "true")]).await;
+    signup(&s, "proxieda").await;
+    signup(&s, "proxiedb").await;
+    for i in 0..5 {
+        let resp = s
+            .client
+            .post(format!("{}/api/v1/auth/login", s.base))
+            .header("x-forwarded-for", "203.0.113.10")
+            .json(&serde_json::json!({ "identifier": "proxieda", "password": "wrong-password" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 401, "failure {i}");
+    }
+    // Same client IP is throttled with 429:
+    let blocked = s
+        .client
+        .post(format!("{}/api/v1/auth/login", s.base))
+        .header("x-forwarded-for", "203.0.113.10")
+        .json(&serde_json::json!({ "identifier": "proxieda", "password": PASSWORD }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), 429);
+    // Different forwarded client IP is NOT locked out for proxiedb:
+    let other_client = s
+        .client
+        .post(format!("{}/api/v1/auth/login", s.base))
+        .header("x-forwarded-for", "203.0.113.11")
+        .json(&serde_json::json!({ "identifier": "proxiedb", "password": PASSWORD }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(other_client.status(), 200);
+}
+
+#[tokio::test]
 async fn hostile_search_queries_never_500() {
     let s = start(&[]).await;
     signup(&s, "searcher").await;

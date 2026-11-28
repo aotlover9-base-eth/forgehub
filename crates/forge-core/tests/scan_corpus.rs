@@ -267,3 +267,21 @@ fn scan_snippet_uses_command_index() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].line, 2);
 }
+
+#[test]
+fn prefixed_password_and_env_secrets_detected() {
+    assert!(kinds("DB_PASSWORD=sup3rsecret123").contains(&SecretKind::SecretAssignment));
+    assert!(kinds("ADMIN_PASSWD=hunter2secret").contains(&SecretKind::SecretAssignment));
+    assert!(
+        kinds("Bearer {{TOKEN}} Bearer AbCdEfGhIjKlMnOpQr123").contains(&SecretKind::BearerToken)
+    );
+    assert_eq!(
+        scan("AUTH_HEADER=\"Bearer {{TOKEN}}\""),
+        [] as [forge_core::scan::Finding; 0]
+    );
+    let s = forge_core::Snippet::from_yaml(
+        "name: x\nenv:\n  API_TOKEN: Zx9Qw8Er5Ty2\nsteps:\n  - echo ok\n",
+    )
+    .unwrap();
+    assert!(!scan_snippet(&s).is_empty());
+}

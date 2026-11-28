@@ -371,7 +371,7 @@ pub fn validate_email(email: &str) -> Result<(), String> {
 /// Failures tolerated before lockout starts.
 const MAX_FAILURES: u32 = 5;
 /// Backoff cap.
-const MAX_BACKOFF: Duration = Duration::from_secs(300);
+const MAX_BACKOFF: Duration = Duration::from_mins(5);
 
 #[derive(Debug)]
 struct FailState {
@@ -826,10 +826,57 @@ fn me_json(user: &UserRow, session: Option<&SessionRow>) -> serde_json::Value {
     me
 }
 
+fn is_trusted_proxy_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return mapped.is_loopback() || mapped.is_private() || mapped.is_link_local();
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Resolve client IP address from socket peer and trusted proxy headers.
+/// Forwarded headers are ignored unless `trust_proxy` is enabled AND the
+/// direct TCP peer is a loopback, private, or link-local reverse proxy.
+pub(crate) fn extract_client_ip(
+    trust_proxy: bool,
+    peer: Option<SocketAddr>,
+    headers: &HeaderMap,
+) -> Option<SocketAddr> {
+    if trust_proxy && peer.is_some_and(|p| is_trusted_proxy_ip(p.ip())) {
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            let parsed: Vec<std::net::IpAddr> = xff
+                .split(',')
+                .filter_map(|part| part.trim().parse::<std::net::IpAddr>().ok())
+                .collect();
+            if let Some(ip) = parsed
+                .iter()
+                .rev()
+                .copied()
+                .find(|ip| !is_trusted_proxy_ip(*ip))
+                .or_else(|| parsed.last().copied())
+            {
+                return Some(SocketAddr::new(ip, 0));
+            }
+        }
+        if let Some(ip) = headers
+            .get("x-real-ip")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
+        {
+            return Some(SocketAddr::new(ip, 0));
+        }
+    }
+    peer
+}
+
 /// The client's socket address, read from the `ConnectInfo`
 /// extension that `axum::serve … with_connect_info` installs
-/// (`ConnectInfo` is not a handler extractor in axum 0.8, so this
-/// wraps the extension lookup).
+/// (honouring proxy headers only when configured).
 pub struct ClientIp(pub Option<SocketAddr>);
 
 impl FromRequestParts<AppState> for ClientIp {
@@ -837,17 +884,19 @@ impl FromRequestParts<AppState> for ClientIp {
 
     // The trait method is async by contract; this impl only reads
     // request extensions and never awaits.
-    #[allow(clippy::unused_async_trait_impl)]
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
-        _state: &AppState,
+        state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        Ok(Self(
-            parts
-                .extensions
-                .get::<axum::extract::ConnectInfo<SocketAddr>>()
-                .map(|c| c.0),
-        ))
+        let peer = parts
+            .extensions
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|c| c.0);
+        Ok(Self(extract_client_ip(
+            state.config.trust_proxy,
+            peer,
+            &parts.headers,
+        )))
     }
 }
 
@@ -1198,19 +1247,48 @@ async fn revoke_session(
     axum::extract::Path(reference): axum::extract::Path<String>,
 ) -> Result<Response, ApiError> {
     verify_csrf(&headers, &ctx.session)?;
-    if reference.len() < 8 || !reference.chars().all(|c| c.is_ascii_hexdigit()) {
+    let reference_lower = reference.to_ascii_lowercase();
+    if reference_lower.len() < 8 || !reference_lower.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(ApiError::not_found("session_not_found", "No such session"));
     }
     let rows = state.repos.sessions.list_for_user(ctx.user.id).await?;
     let matches: Vec<&crate::repo::SessionRow> = rows
         .iter()
-        .filter(|row| row.id_hash.starts_with(&reference))
+        .filter(|row| row.id_hash.starts_with(&reference_lower))
         .collect();
     if matches.len() != 1 {
         return Err(ApiError::not_found("session_not_found", "No such session"));
     }
+    let revoking_current = matches[0].id_hash == ctx.session.id_hash;
     state.repos.sessions.delete(&matches[0].id_hash).await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    if revoking_current {
+        attach_cookie(&mut resp, &clear_cookie(&state));
+    }
+    Ok(resp)
+}
+
+fn throttle_keys(ip: Option<SocketAddr>, username: &str) -> (String, String) {
+    let ip_key = format!(
+        "ip:{}",
+        ip.map_or_else(|| "unknown".into(), |a| a.ip().to_string())
+    );
+    let acct_key = format!("acct:{username}");
+    (ip_key, acct_key)
+}
+
+fn check_password_throttle(state: &AppState, ip_key: &str, acct_key: &str) -> Option<Response> {
+    for key in [ip_key, acct_key] {
+        if let Some(remaining) = state.login_throttle.locked_for(key) {
+            let mut resp = ApiError::rate_limited().into_response();
+            let secs = remaining.as_secs().max(1);
+            if let Ok(value) = HeaderValue::from_str(&secs.to_string()) {
+                resp.headers_mut().insert("retry-after", value);
+            }
+            return Some(resp);
+        }
+    }
+    None
 }
 
 #[derive(Deserialize)]
@@ -1239,9 +1317,17 @@ async fn patch_me(
     // so a rejected change cannot leave a half-applied PATCH.
     let pending_hash = match (&req.new_password, &req.current_password) {
         (Some(new_password), Some(current)) => {
+            let (ip_key, acct_key) = throttle_keys(ip, &user.username);
+            if let Some(resp) = check_password_throttle(&state, &ip_key, &acct_key) {
+                return Ok(resp);
+            }
             if !verify_password(current.clone(), user.password_hash.clone()).await {
+                state.login_throttle.record_failure(&ip_key);
+                state.login_throttle.record_failure(&acct_key);
                 return Err(ApiError::unauthorized("Invalid credentials"));
             }
+            state.login_throttle.record_success(&ip_key);
+            state.login_throttle.record_success(&acct_key);
             validate_password(new_password, &user.username).map_err(ApiError::validation)?;
             Some(hash_password(new_password.clone()).await?)
         }
@@ -1300,7 +1386,7 @@ async fn patch_me(
         // Revoke every session (including this one) and rotate:
         // the caller gets a fresh session + cookie (T-ACCT-2).
         state.repos.sessions.delete_for_user(user.id).await?;
-        let (fresh, cookie) = start_session(&state, user.id, ip, &headers, "device").await?;
+        let (fresh, cookie) = start_session(&state, user.id, ip, &headers, "web").await?;
         session = fresh;
         new_cookie = Some(cookie);
     }
@@ -1320,6 +1406,7 @@ struct DeleteMeRequest {
 
 async fn delete_me(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     ctx: RequireSession,
     headers: HeaderMap,
     result: Result<Json<DeleteMeRequest>, JsonRejection>,
@@ -1331,9 +1418,17 @@ async fn delete_me(
             "Type your exact username to confirm account deletion",
         ));
     }
+    let (ip_key, acct_key) = throttle_keys(ip, &ctx.user.username);
+    if let Some(resp) = check_password_throttle(&state, &ip_key, &acct_key) {
+        return Ok(resp);
+    }
     if !verify_password(req.password.clone(), ctx.user.password_hash.clone()).await {
+        state.login_throttle.record_failure(&ip_key);
+        state.login_throttle.record_failure(&acct_key);
         return Err(ApiError::unauthorized("Invalid credentials"));
     }
+    state.login_throttle.record_success(&ip_key);
+    state.login_throttle.record_success(&acct_key);
     let now = now_iso();
     state.repos.users.soft_delete(ctx.user.id, &now).await?;
     state.repos.sessions.delete_for_user(ctx.user.id).await?;

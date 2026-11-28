@@ -1,6 +1,6 @@
-//! SQLite connection pool + migrations.
+//! `SQLite` connection pool + migrations.
 //!
-//! WAL mode, foreign keys ON, a busy timeout, and a small pool (SQLite
+//! WAL mode, foreign keys ON, a busy timeout, and a small pool (`SQLite`
 //! serialises writers anyway). Timestamps are supplied by the
 //! application as UTC ISO-8601 text (spec-data-model conventions).
 

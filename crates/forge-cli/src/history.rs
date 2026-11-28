@@ -1,4 +1,4 @@
-//! SQLite run history (`history.db`): every executed run is recorded
+//! `SQLite` run history (`history.db`): every executed run is recorded
 //! so `fg stats` can answer "what do I actually use, and how much
 //! typing has it saved me?".
 //!
@@ -43,7 +43,7 @@ pub struct WorkflowStat {
     pub total_ms: u64,
     /// Failed runs.
     pub failures: u32,
-    /// `started_at` of the most recent finished run (SQLite datetime).
+    /// `started_at` of the most recent finished run (`SQLite` datetime).
     pub last_run: Option<String>,
 }
 
@@ -56,7 +56,7 @@ impl Db {
     /// Open (creating if needed) the history DB at `path`.
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -71,7 +71,7 @@ impl Db {
     /// An in-memory DB (tests).
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     #[cfg(test)]
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -87,7 +87,7 @@ impl Db {
     /// Start a run row; returns its id for [`Db::finish_run`].
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn start_run(&self, workflow: &str) -> Result<i64> {
         self.conn.execute(
             "INSERT INTO runs (workflow, started_at, success, duration_ms, command_count)
@@ -100,7 +100,7 @@ impl Db {
     /// Mark a run finished with its outcome.
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn finish_run(
         &self,
         run_id: i64,
@@ -126,7 +126,7 @@ impl Db {
     /// `interrupted`.
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn totals(&self) -> Result<Totals> {
         let (runs, commands, total_ms, failures): (u32, i64, i64, u32) = self.conn.query_row(
             "SELECT COUNT(*),
@@ -160,7 +160,7 @@ impl Db {
     /// Per-snippet stats, most-run first.
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn top_workflows(&self, limit: u32) -> Result<Vec<WorkflowStat>> {
         let mut stmt = self.conn.prepare(
             "SELECT workflow,
@@ -193,7 +193,7 @@ impl Db {
     /// (Used by the test-suite today; `stats` reads aggregates.)
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     #[cfg(test)]
     pub fn stat_for(&self, workflow: &str) -> Result<Option<WorkflowStat>> {
         let row = self
@@ -228,7 +228,7 @@ impl Db {
     /// (they are excluded from the totals this reads).
     ///
     /// # Errors
-    /// On SQLite failures.
+    /// On `SQLite` failures.
     pub fn saved_ms(&self, overhead_secs: f64) -> Result<u128> {
         let t = self.totals()?;
         #[allow(clippy::cast_precision_loss)]

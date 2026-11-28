@@ -25,22 +25,22 @@ pub enum UpdateStatus {
     },
 }
 
-/// Compare dotted versions numerically (`0.10.0` > `0.9.9`).
-/// Non-numeric suffixes (e.g. `-rc1`) are ignored per segment.
+/// Compare dotted versions numerically (`0.10.0` > `0.9.9`, and
+/// `0.1.0` > `0.1.0-alpha`).
 pub fn version_newer(latest: &str, current: &str) -> bool {
-    fn parts(v: &str) -> Vec<u64> {
-        v.trim_start_matches('v')
+    fn split_ver(v: &str) -> (Vec<u64>, bool) {
+        let trimmed = v.trim_start_matches('v');
+        let (core, pre) = match trimmed.split_once('-') {
+            Some((c, p)) => (c, !p.is_empty()),
+            None => (trimmed, false),
+        };
+        let parts = core
             .split('.')
-            .map(|seg| {
-                seg.chars()
-                    .take_while(char::is_ascii_digit)
-                    .collect::<String>()
-                    .parse()
-                    .unwrap_or(0)
-            })
-            .collect()
+            .map(|seg| seg.parse().unwrap_or(0))
+            .collect();
+        (parts, pre)
     }
-    let (l, c) = (parts(latest), parts(current));
+    let ((l, l_pre), (c, c_pre)) = (split_ver(latest), split_ver(current));
     for i in 0..l.len().max(c.len()) {
         let (a, b) = (
             l.get(i).copied().unwrap_or(0),
@@ -50,7 +50,7 @@ pub fn version_newer(latest: &str, current: &str) -> bool {
             return a > b;
         }
     }
-    false
+    !l_pre && c_pre
 }
 
 /// Query a registry's `/api/v1/version` (answers
@@ -87,6 +87,12 @@ pub fn check_github(api_base: &str) -> Result<Option<String>> {
 /// The check itself: registry first (it is the deployment's
 /// own source of truth), GitHub as a fallback.
 pub fn run_check(store: &Store, registry_flag: Option<&str>) -> Result<UpdateStatus> {
+    if crate::cloud::OFFLINE.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(CliError::failure(
+            "forgehub: offline mode (--offline) - update check needs the network\n  fix: re-run without --offline",
+        )
+        .into());
+    }
     let current = env!("CARGO_PKG_VERSION");
     // 1. The configured registry, if any.
     if let Ok(Some(registry)) = crate::cloud::resolve_registry(store, registry_flag) {

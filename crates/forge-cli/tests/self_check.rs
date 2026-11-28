@@ -80,7 +80,10 @@ fn offline_run_reports_the_binary_hash_and_explains() {
     let text = stdout(&out);
     assert!(text.contains("binary sha256:"), "{text}");
     assert!(text.contains("offline:"), "{text}");
-    assert!(text.contains("gh release download"), "{text}");
+    assert!(
+        text.contains("cargo install --locked --path crates/forge-cli"),
+        "{text}"
+    );
     assert!(text.contains("sha256sum -c SHA256SUMS"), "{text}");
 }
 

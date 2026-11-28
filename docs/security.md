@@ -61,8 +61,10 @@ you no longer recognise.
 ## Privacy
 
 - No telemetry, no analytics, no third-party scripts or fonts in the web
-  app. Pull counts are aggregate counters (deduplicated per IP per hour);
-  there is no per-user run history on the server.
+  app. Pull counts and personal run counts are stored cleanly (`pull_count`
+  is aggregate and deduplicated per IP per hour; personal `run_reports` only
+  record `(owner_id, snippet_id, duration_ms, ran_at)` when you report your
+  own cloud run for `useMyStats`, never third-party runners' identity).
 - Private snippets are confidential against other users (they return 404,
   indistinguishable from missing, on every endpoint), but they are **not**
   end-to-end encrypted: the server operator can read the database.
@@ -74,9 +76,10 @@ you no longer recognise.
   apply. The app sets CSP (no inline scripts), `nosniff`,
   `X-Frame-Options: DENY`, a restrictive `Permissions-Policy` and
   `Referrer-Policy` on every response.
-- Client IPs for throttling and rate limiting come from the socket, never
-  from `X-Forwarded-For`; if you front the server with a proxy, all users
-  behind it share one throttle identity - size limits accordingly.
+- Client IPs for throttling and rate limiting come from the socket by
+  default (`FORGEHUB_TRUST_PROXY=false`). Only when `FORGEHUB_TRUST_PROXY=true`
+  AND the direct peer is loopback/private/link-local (`docker-compose.yml`
+  behind Caddy) does the server read `X-Forwarded-For` / `X-Real-IP`.
 - Abuse handling: `forge-server admin list-reports`,
   `admin hide-snippet <owner>/<name>`, `admin ban-user <username>`
   (banning revokes the user's sessions and tokens immediately).

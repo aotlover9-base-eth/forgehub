@@ -72,7 +72,13 @@ async fn public_snippet_page(
     State(state): State<AppState>,
     Path((owner, name)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let Some(owner_row) = state.repos.users.by_username(&owner).await? else {
+    let Some(owner_row) = state
+        .repos
+        .users
+        .by_username(&owner)
+        .await?
+        .filter(|u| u.deleted_at.is_none() && u.disabled_at.is_none())
+    else {
         return Ok(not_found_page());
     };
     let Some(snippet) = state

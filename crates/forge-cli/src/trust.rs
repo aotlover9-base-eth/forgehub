@@ -1,6 +1,6 @@
 //! The trust store and run cache (Step 13).
 //!
-//! `trust.db` (SQLite in the `ForgeHub` home) records which
+//! `trust.db` (`SQLite` in the `ForgeHub` home) records which
 //! (owner, name, hash) triples the user has explicitly approved
 //! for execution. The trust rules in `cloudrun.rs` consult it:
 //! a third-party snippet needs a typed `yes` until its exact
@@ -80,20 +80,21 @@ impl TrustDb {
             "SELECT owner, name, hash, version, first_trusted_at, last_run_at, runs
              FROM trust WHERE owner = ?1 AND name = ?2",
         )?;
-        let record = stmt
-            .query_row(rusqlite::params![owner, name], |row| {
-                Ok(TrustRecord {
-                    owner: row.get(0)?,
-                    name: row.get(1)?,
-                    hash: row.get(2)?,
-                    version: row.get(3)?,
-                    first_trusted_at: row.get(4)?,
-                    last_run_at: row.get(5)?,
-                    runs: row.get(6)?,
-                })
+        match stmt.query_row(rusqlite::params![owner, name], |row| {
+            Ok(TrustRecord {
+                owner: row.get(0)?,
+                name: row.get(1)?,
+                hash: row.get(2)?,
+                version: row.get(3)?,
+                first_trusted_at: row.get(4)?,
+                last_run_at: row.get(5)?,
+                runs: row.get(6)?,
             })
-            .ok();
-        Ok(record)
+        }) {
+            Ok(rec) => Ok(Some(rec)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// Record (or refresh) an approval after a confirmed run:
@@ -122,8 +123,18 @@ impl TrustDb {
     }
 
     /// Record an approval without running (`forgehub trust …`).
+    /// Preserves `first_trusted_at` and `runs` if the exact same hash is already trusted.
     pub fn record_trust(&self, owner: &str, name: &str, hash: &str, version: i64) -> Result<()> {
         let now = now_iso();
+        if let Some(existing) = self.get(owner, name)? {
+            if existing.hash == hash {
+                self.conn.execute(
+                    "UPDATE trust SET version = ?3 WHERE owner = ?1 AND name = ?2",
+                    rusqlite::params![owner, name, version],
+                )?;
+                return Ok(());
+            }
+        }
         self.conn.execute(
             "INSERT INTO trust (owner, name, hash, version, first_trusted_at, last_run_at, runs)
              VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0)

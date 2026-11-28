@@ -9,6 +9,7 @@ import {
   CopyIconButton,
   EmptyState,
   ErrorState,
+  FilterChip,
   IconButton,
   PageHeader,
   Skeleton,
@@ -176,10 +177,10 @@ export default function CollectionPage() {
               <span>{m.collection.visibilityLabel}</span>
               <md-chip-set aria-label={m.collection.visibilityAria}>
                 {VISIBILITIES.map((v) => (
-                  <md-filter-chip
+                  <FilterChip
                     key={v}
                     label={v}
-                    selected={data.visibility === v || undefined}
+                    selected={data.visibility === v}
                     onClick={() =>
                       patch.mutate(
                         { owner: data.owner, name: data.name, visibility: v },
@@ -345,10 +346,10 @@ function ShareLinksCard({ owner, name }: { owner: string; name: string }) {
           <span>{m.collection.expiresAfter}</span>
           <md-chip-set aria-label={m.collection.expiryAria}>
             {EXPIRY_CHOICES.map((d) => (
-              <md-filter-chip
+              <FilterChip
                 key={d}
                 label={d === 1 ? m.collection.dayOne : fmt(m.collection.daysMany, { days: d })}
-                selected={days === d || undefined}
+                selected={days === d}
                 onClick={() => setDays(d)}
               />
             ))}

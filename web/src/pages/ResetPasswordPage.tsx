@@ -4,6 +4,7 @@ import { Button, Card, IconButton, PageHeader, TextField, useToast } from '../de
 import { ApiError } from '../api/client';
 import { m } from '../i18n/messages';
 import { usePasswordResetConfirm } from '../api/hooks';
+import { passwordIssue } from '../validation';
 
 /**
  * Land here from the emailed link (?token=…). A successful
@@ -36,9 +37,15 @@ export default function ResetPasswordPage() {
     );
   }
 
+  const pwdIssue = passwordIssue(password, '');
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (pwdIssue) {
+      setFormError(pwdIssue);
+      return;
+    }
     if (password !== confirm) {
       setFormError(m.auth.resetMismatch);
       return;
@@ -75,6 +82,7 @@ export default function ResetPasswordPage() {
                 label={m.auth.resetNewPassword}
                 value={password}
                 onChange={setPassword}
+                errorText={pwdIssue ?? undefined}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 required

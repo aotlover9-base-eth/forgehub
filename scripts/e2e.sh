@@ -117,7 +117,7 @@ if [ "$SKIP_BUILD" = "0" ]; then
         (cd web && npm run build > /dev/null 2>&1) || fail "web build failed"
     fi
 fi
-[ -f "$ROOT/web/dist/index.html" ] || mkdir -p "$ROOT/web/dist" && touch "$ROOT/web/dist/index.html"
+[ -f "$ROOT/web/dist/index.html" ] || { mkdir -p "$ROOT/web/dist" && touch "$ROOT/web/dist/index.html"; }
 
 ALICE="$WORK/alice"; BOB="$WORK/bob"
 mkdir -p "$ALICE" "$BOB"

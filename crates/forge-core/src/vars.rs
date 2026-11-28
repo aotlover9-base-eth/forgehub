@@ -63,10 +63,12 @@ pub fn builtins() -> BTreeMap<String, String> {
     m.insert("DATE".into(), now.format("%Y-%m-%d").to_string());
     m.insert("TIME".into(), now.format("%H:%M:%S").to_string());
     m.insert("TIMESTAMP".into(), now.format("%Y%m%d-%H%M%S").to_string());
-    if let Ok(user) = std::env::var("USER") {
-        if !user.is_empty() {
-            m.insert("USER".into(), user);
-        }
+    if let Some(user) = std::env::var("USER")
+        .ok()
+        .filter(|u| !u.is_empty())
+        .or_else(|| std::env::var("USERNAME").ok().filter(|u| !u.is_empty()))
+    {
+        m.insert("USER".into(), user);
     }
     m
 }
@@ -343,7 +345,10 @@ pub fn expand_path(raw: &str, env: &BTreeMap<String, String>) -> PathBuf {
             return h;
         }
     }
-    if let Some(rest) = expanded.strip_prefix("~/") {
+    if let Some(rest) = expanded
+        .strip_prefix("~/")
+        .or_else(|| expanded.strip_prefix("~\\"))
+    {
         if let Some(h) = home_dir() {
             return h.join(rest);
         }
@@ -420,10 +425,18 @@ pub fn parse_duration(raw: &str) -> Result<Duration> {
             "invalid duration `{raw}` (expected e.g. 500ms, 5s, 2m, 1h)"
         )));
     };
-    let value: u64 = num
-        .trim()
+    let num_trimmed = num.trim();
+    if num_trimmed.is_empty() || !num_trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ForgeError::validation(format!("invalid duration `{raw}`")));
+    }
+    let value: u64 = num_trimmed
         .parse()
         .map_err(|_| ForgeError::validation(format!("invalid duration `{raw}`")))?;
+    if value == 0 {
+        return Err(ForgeError::validation(format!(
+            "duration `{raw}` must be greater than zero"
+        )));
+    }
     let ms = value
         .checked_mul(unit_ms)
         .ok_or_else(|| ForgeError::validation(format!("duration `{raw}` is too large")))?;
@@ -635,8 +648,8 @@ mod tests {
     fn durations_parse() {
         assert_eq!(parse_duration("500ms").unwrap(), Duration::from_millis(500));
         assert_eq!(parse_duration("5s").unwrap(), Duration::from_secs(5));
-        assert_eq!(parse_duration("2m").unwrap(), Duration::from_secs(120));
-        assert_eq!(parse_duration("1h").unwrap(), Duration::from_secs(3600));
+        assert_eq!(parse_duration("2m").unwrap(), Duration::from_mins(2));
+        assert_eq!(parse_duration("1h").unwrap(), Duration::from_hours(1));
         assert_eq!(parse_duration("24h").unwrap(), Duration::from_hours(24));
     }
 

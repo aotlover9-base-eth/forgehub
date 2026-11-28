@@ -242,6 +242,11 @@ impl Store {
             if !dir.exists() {
                 std::fs::create_dir_all(&dir)
                     .with_context(|| format!("creating {}", dir.display()))?;
+                #[cfg(unix)]
+                if dir == self.root || dir == self.tmp_dir() {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                }
                 created.push(dir);
             }
         }

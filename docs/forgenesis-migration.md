@@ -32,7 +32,7 @@ check the result, then `fg backup` before you delete anything.
 | Local only | Local + optional cloud (login, push/pull, fork) |
 | `sync` of a directory | Dropped - superseded by push/pull with version checks (see the analysis doc) |
 | Packs | Dropped - tags + search cover the use case |
-| `config` subcommand | Dropped - `config.yaml` is a plain file you edit |
+| `config` subcommand | Redesigned (`fg config list|get|set|unset`) over `~/.forgehub/config.yaml` |
 | Runs without confirmation | Cloud runs confirm with the trust model; local runs keep the classic prompt |
 
 ## Staying on Forgenesis
