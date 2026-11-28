@@ -36,15 +36,14 @@ pub(crate) fn esc(text: &str) -> String {
 
 const COPY_JS: &str = "document.querySelectorAll('[data-copy]').forEach(function (btn) {\n  btn.addEventListener('click', function () {\n    var input = document.getElementById(btn.getAttribute('data-copy'));\n    if (!input) return;\n    input.select();\n    if (navigator.clipboard) { navigator.clipboard.writeText(input.value); }\n    btn.textContent = 'Copied';\n    setTimeout(function () { btn.textContent = 'Copy'; }, 2000);\n  });\n});\n";
 
-/// The Observe look for the server-rendered pages (restored
-/// 2026-11-23 with the web UI): dark glass monochrome - black
-/// scene with the same smoke backdrop the app uses, glass
-/// panels, white as the only accent, the serif for the page
-/// title (the serif is a public-face treatment: the landing
-/// page and these standalone pages, never the signed-in app).
-/// Presentation only; if the web assets are not deployed the
-/// backdrop and font simply fall back to black and Georgia.
-pub(crate) const PAGE_CSS: &str = "@font-face{font-family:'Instrument Serif';src:url('/fonts/instrument-serif.woff2') format('woff2');font-weight:400;font-display:swap}\nbody{font-family:system-ui,sans-serif;background:#000 url('/media/observe-bg.jpg') center bottom/cover fixed no-repeat;color:#fff;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}\na{color:#fff}\nheader a{font-weight:600;text-decoration:none;font-size:1.125rem}\nmain,section{background:rgb(0 0 0/.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgb(255 255 255/.14);border-radius:1rem;padding:1.25rem 1.5rem;margin:1rem 0}\nh1{font-family:'Instrument Serif',Georgia,serif;font-weight:400}\npre{overflow-x:auto;background:rgb(0 0 0/.45);border:1px solid rgb(255 255 255/.12);padding:1rem;border-radius:.75rem}\ncode{font-family:ui-monospace,monospace}\ninput.copyline{width:100%;font-family:ui-monospace,monospace;padding:.5rem 1rem;box-sizing:border-box;background:rgb(0 0 0/.45);color:#fff;border:1px solid rgb(255 255 255/.28);border-radius:999px}\nbutton{background:#fff;color:#000;border:none;border-radius:999px;padding:.5rem 1rem;font:inherit;cursor:pointer}\nfooter,small{color:rgb(255 255 255/.7)}\n";
+/// Obsidian Precision styling for server-rendered pages:
+/// deep obsidian canvas (`#09090b`), crisp `#111216` surface
+/// cards with `#262a34` hairline borders, emerald hash badge,
+/// sky focus rings, and Instrument Serif for the public page
+/// title (the serif is a public-face treatment: landing and
+/// standalone pages, never the signed-in app). If web font
+/// assets are absent the serif falls back cleanly to Georgia.
+pub(crate) const PAGE_CSS: &str = "@font-face{font-family:'Instrument Serif';src:url('/fonts/instrument-serif.woff2') format('woff2');font-weight:400;font-display:swap}\nbody{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;max-width:51.25rem;margin:2rem auto;padding:0 1.25rem;line-height:1.5}\na{color:#7dd3fc}a:hover{text-decoration:underline}\nheader a{color:#f4f4f5;font-weight:600;text-decoration:none;font-size:1.125rem}\nmain,section{background:#111216;border:1px solid #262a34;border-radius:12px;padding:1.25rem 1.5rem;margin:1rem 0}\nh1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;margin-top:0}\npre{overflow-x:auto;background:#0a0b0e;border:1px solid #262a34;padding:1rem;border-radius:8px;color:#f4f4f5}\ncode{font-family:ui-monospace,monospace}\n.hashbadge{display:inline-block;font-family:ui-monospace,monospace;font-size:.8125rem;padding:.125rem .5rem;border-radius:6px;background:rgb(52 211 153/.12);border:1px solid rgb(52 211 153/.4);color:#34d399}\n.cmdbar{display:flex;align-items:center;gap:.5rem;background:#0a0b0e;border:1px solid #262a34;border-radius:8px;padding:.25rem .25rem .25rem .75rem;margin:.25rem 0 .75rem}\ninput.copyline{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:.875rem;padding:.25rem 0;box-sizing:border-box;background:transparent;color:#f4f4f5;border:none;outline:none}\ninput.copyline:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}\nbutton{height:32px;background:#171920;color:#f4f4f5;border:1px solid #3a4050;border-radius:6px;padding:0 .75rem;font:inherit;font-size:.875rem;cursor:pointer;white-space:nowrap}\nbutton:hover{background:#262a34}\nfooter,small{color:#8b8b95}\n";
 
 async fn copy_js() -> Response {
     (
@@ -143,7 +142,7 @@ async fn public_snippet_page(
     };
 
     let html = format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"description\" content=\"{description_attr}\">\n<link rel=\"canonical\" href=\"{canonical}\">\n<meta property=\"og:type\" content=\"article\">\n<meta property=\"og:site_name\" content=\"ForgeHub\">\n<meta property=\"og:title\" content=\"{title_attr}\">\n<meta property=\"og:description\" content=\"{description_attr}\">\n<meta property=\"og:url\" content=\"{canonical}\">\n<meta name=\"twitter:card\" content=\"summary\">\n<meta name=\"twitter:title\" content=\"{title_attr}\">\n<meta name=\"twitter:description\" content=\"{description_attr}\">\n<style>{page_css}</style>\n</head>\n<body>\n<header><a href=\"/\">ForgeHub</a></header>\n<main>\n<h1>{name}</h1>\n<p>by <a href=\"/{owner}\">{owner}</a> · version {version_no} · sha256:{short_hash} · updated {updated} UTC · ★ {stars} · {forks} forks · {pulls} pulls</p>\n{description_block}{tags_html}<h2>Install with the ForgeHub CLI</h2>\n<p><label for=\"pull-line\">Pull it into your library:</label></p>\n<p><input class=\"copyline\" id=\"pull-line\" readonly value=\"{pull_line}\"> <button type=\"button\" data-copy=\"pull-line\">Copy</button></p>\n<p><label for=\"run-line\">Or run it directly:</label></p>\n<p><input class=\"copyline\" id=\"run-line\" readonly value=\"{run_line}\"> <button type=\"button\" data-copy=\"run-line\">Copy</button></p>\n<p>ForgeHub asks before running anything, and shows you the exact commands first. Get the CLI from the <a href=\"/\">ForgeHub home page</a>.</p>\n{params_html}<h2>Contents</h2>\n<pre><code>{body}</code></pre>\n</main>\n<footer><p>Rendered by ForgeHub. No trackers; this page works without JavaScript.</p></footer>\n<script src=\"/s-assets/copy.js\" defer></script>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"description\" content=\"{description_attr}\">\n<link rel=\"canonical\" href=\"{canonical}\">\n<meta property=\"og:type\" content=\"article\">\n<meta property=\"og:site_name\" content=\"ForgeHub\">\n<meta property=\"og:title\" content=\"{title_attr}\">\n<meta property=\"og:description\" content=\"{description_attr}\">\n<meta property=\"og:url\" content=\"{canonical}\">\n<meta name=\"twitter:card\" content=\"summary\">\n<meta name=\"twitter:title\" content=\"{title_attr}\">\n<meta name=\"twitter:description\" content=\"{description_attr}\">\n<style>{page_css}</style>\n</head>\n<body>\n<header><a href=\"/\">ForgeHub</a></header>\n<main>\n<h1>{name}</h1>\n<p>by <a href=\"/{owner}\">{owner}</a> · version {version_no} · <span class=\"hashbadge\">sha256:{short_hash}</span> · updated {updated} UTC · ★ {stars} · {forks} forks · {pulls} pulls</p>\n{description_block}{tags_html}<h2>Install with the ForgeHub CLI</h2>\n<p><label for=\"pull-line\">Pull it into your library:</label></p>\n<div class=\"cmdbar\"><input class=\"copyline\" id=\"pull-line\" readonly value=\"{pull_line}\"><button type=\"button\" data-copy=\"pull-line\">Copy</button></div>\n<p><label for=\"run-line\">Or run it directly:</label></p>\n<div class=\"cmdbar\"><input class=\"copyline\" id=\"run-line\" readonly value=\"{run_line}\"><button type=\"button\" data-copy=\"run-line\">Copy</button></div>\n<p>ForgeHub asks before running anything, and shows you the exact commands first. Get the CLI from the <a href=\"/\">ForgeHub home page</a>.</p>\n{params_html}<h2>Contents</h2>\n<pre><code>{body}</code></pre>\n</main>\n<footer><p>Rendered by ForgeHub. No trackers; this page works without JavaScript.</p></footer>\n<script src=\"/s-assets/copy.js\" defer></script>\n</body>\n</html>\n",
         page_css = PAGE_CSS,
         title = esc(&title),
         title_attr = esc(&title),
@@ -176,4 +175,19 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/s/{owner}/{name}", get(public_snippet_page))
         .route("/s-assets/copy.js", get(copy_js))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PAGE_CSS;
+
+    #[test]
+    fn page_css_uses_obsidian_without_observe_glass() {
+        assert!(!PAGE_CSS.contains("observe-bg"));
+        assert!(!PAGE_CSS.contains("backdrop-filter"));
+        assert!(PAGE_CSS.contains("#09090b"));
+        assert!(PAGE_CSS.contains("#111216"));
+        assert!(PAGE_CSS.contains(".hashbadge"));
+        assert!(PAGE_CSS.contains(".cmdbar"));
+    }
 }
