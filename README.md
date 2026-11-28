@@ -15,7 +15,7 @@ _Your best 6-flag shell spells should not die when you wipe a laptop - or leak y
 
 <br/>
 
-[Why You Need This](#-the-problem-every-dev-pretends-is-fine) · [The 20-Second Glow-Up](#-the-20-second-glow-up) · [Quickstart](#-try-it-in-30-seconds) · [Technical Deep Dive](#-under-the-hood--the-nerdy-stuff)
+[Why You Need This](#-the-problem-every-dev-pretends-is-fine) · [The 20-Second Glow-Up](#-the-20-second-glow-up) · [Visual Tour](#-see-it-in-action) · [Quickstart](#-try-it-in-30-seconds) · [Technical Deep Dive](#-under-the-hood--the-nerdy-stuff)
 
 </div>
 
@@ -87,6 +87,61 @@ forgehub: refused - hash changed and no interactive terminal to re-approve (exit
 | Run blind `curl \| sh` scripts | Full command plan + SHA-256 hash shown before `[y/N]` |
 | Rewrite the same path/URL 5 times | `fg parameterize` turns literals into `{{VARIABLE}}` prompts |
 | Pay SaaS tax to share team runbooks | `$0` self-hosted Docker Compose + Caddy stack |
+
+---
+
+## See It in Action
+
+Every screen sorted cleanly in workflow order, captured straight from a local self-hosted instance. Click any collage to inspect it full-bleed:
+
+<p align="center">
+  <img src="docs/screenshots/collage-overview.jpg" alt="01 Landing, 02 Home, 03 Library, and 04 Explore sorted collage" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/collage-workflow.jpg" alt="05 Editor, 06 Snippet Detail, 07 Collections, and 08 Zero-JS Public Page sorted collage" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/collage-account.jpg" alt="09 Profile and 10 Security Settings sorted collage" width="100%" />
+</p>
+
+<details>
+<summary><strong>Open All 10 Individual Screenshots Full-Width (01 - 10)</strong></summary>
+
+<br/>
+
+**01. Landing**  
+<img src="docs/screenshots/landing.jpg" alt="Landing page" width="100%" />
+
+**02. Home Dashboard**  
+<img src="docs/screenshots/home.jpg" alt="Home page" width="100%" />
+
+**03. Snippet Library**  
+<img src="docs/screenshots/library.jpg" alt="Library page" width="100%" />
+
+**04. Explore Public Runbooks**  
+<img src="docs/screenshots/explore.jpg" alt="Explore page" width="100%" />
+
+**05. New Snippet Editor**  
+<img src="docs/screenshots/editor.jpg" alt="Editor page" width="100%" />
+
+**06. Snippet Detail & Danger Warnings**  
+<img src="docs/screenshots/snippet.jpg" alt="Snippet page" width="100%" />
+
+**07. Collections & Read-Only Share Links**  
+<img src="docs/screenshots/collection.jpg" alt="Collection page" width="100%" />
+
+**08. Zero-JS Public Snippet Page**  
+<img src="docs/screenshots/public-page.jpg" alt="Public page" width="100%" />
+
+**09. User Profile**  
+<img src="docs/screenshots/profile.jpg" alt="Profile page" width="100%" />
+
+**10. Security & CLI Settings**  
+<img src="docs/screenshots/settings.jpg" alt="Settings page" width="100%" />
+
+</details>
 
 ---
 
