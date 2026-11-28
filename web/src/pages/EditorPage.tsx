@@ -3,11 +3,11 @@ import { fmt, m } from '../i18n/messages';
 import { useBlocker, useNavigate, useParams } from 'react-router-dom';
 import {
   Button,
+  Callout,
   Card,
   Chip,
   ConfirmDialog,
   ErrorState,
-  Icon,
   IconButton,
   PageHeader,
   SegmentedControl,
@@ -15,8 +15,8 @@ import {
   Switch,
   Tabs,
   TextField,
+  TrustBadge,
   useToast,
-  useWidthClass,
 } from '../design';
 import { ApiError } from '../api/client';
 import {
@@ -103,7 +103,6 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   const me = useMe();
   const navigate = useNavigate();
   const toast = useToast();
-  const widthClass = useWidthClass();
 
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
@@ -113,14 +112,15 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [body, setBody] = useState(initial.body);
   const [message, setMessage] = useState('');
-  const [wrap, setWrap] = useState(true);
-  const [showLines, setShowLines] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const [showLines, setShowLines] = useState(true);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const escArmed = useRef(false);
   const gutterRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const [base, setBase] = useState(initial);
   const dirty = useMemo(() => {
@@ -412,226 +412,283 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
     }
   };
 
+  const jumpToLine = (lineNum: number) => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const lines = body.split('\n');
+    const idx = Math.max(0, Math.min(lines.length - 1, lineNum - 1));
+    let offset = 0;
+    for (let i = 0; i < idx; i += 1) offset += lines[i].length + 1;
+    el.focus();
+    el.setSelectionRange(offset, offset + lines[idx].length);
+  };
+
+  const hashPreview = activeValidation?.hash ? activeValidation.hash.slice(0, 8) : null;
+
   const panel = (
     <Card variant="outlined">
-      <h2 style={{ marginTop: 0 }}>{m.editor.checks}</h2>
-      {activeValidating && !activeValidation ? <p>{m.editor.checking}</p> : null}
-      {secrets.length > 0 ? (
-        <div role="alert">
-          <p style={{ color: 'var(--md-sys-color-error)', fontWeight: 500 }}>
-            {m.editor.secretsFound}
-          </p>
-          <ul>
-            {secrets.map((f, i) => (
-              <li key={i}>
-                {fmt(m.editor.secretLine, { line: f.line, kind: f.kind.replace(/_/g, ' ') })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {activeValidation && !activeValidation.valid && secrets.length === 0 ? (
-        <div role="alert">
-          <p style={{ fontWeight: 500 }}>{m.editor.problemsTitle}</p>
-          <ul>
-            {activeValidation.errors.map((err, i) => (
-              <li key={i}>
-                {err.line ? fmt(m.editor.errorLine, { line: err.line }) : ''}
-                {err.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {activeValidation?.valid ? <p>{m.editor.validReady}</p> : null}
-      {activeValidation?.summary ? (
-        <ul style={{ paddingLeft: 'var(--fh-space-4)' }}>
-          <li>
-            {activeValidation.summary.mode === 'steps'
-              ? fmt(m.editor.stepsCount, { count: activeValidation.summary.steps_count })
-              : fmt(m.editor.linesCount, { count: body.split('\n').length })}
-          </li>
-          <li>
-            {fmt(m.editor.sizeLine, { size: bodyBytes.toLocaleString(), max: MAX_BODY_BYTES.toLocaleString() })}{overSize ? m.editor.tooLargeSuffix : ''}
-          </li>
-          {activeValidation.summary.uses_sudo ? <li>{m.editor.usesSudo}</li> : null}
-          {activeValidation.summary.variables.length > 0 ? (
-            <li>
-              {m.editor.variablesLabel}{' '}
-              {activeValidation.summary.variables.map((v) => (
-                <Chip key={v} label={v} />
+      <div className="fh-card-head">
+        <h2 className="fh-card-head__title">{m.editor.checks}</h2>
+        {secrets.length > 0 ? (
+          <TrustBadge tone="danger" label={m.design.trustSecretBlocked} />
+        ) : activeValidation?.valid && hashPreview ? (
+          <TrustBadge tone="verified" label={`sha256:${hashPreview}`} title={activeValidation.hash} mono />
+        ) : null}
+      </div>
+
+      <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+        {activeValidating && !activeValidation ? (
+          <p style={{ margin: 0, color: 'var(--fh-text-2)' }}>{m.editor.checking}</p>
+        ) : null}
+
+        {secrets.length > 0 ? (
+          <Callout tone="danger" title={m.editor.secretsFound}>
+            <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)' }}>
+              {secrets.map((f, i) => (
+                <li key={i}>{fmt(m.editor.secretLine, { line: f.line, kind: f.kind.replace(/_/g, ' ') })}</li>
               ))}
+            </ul>
+          </Callout>
+        ) : null}
+
+        {activeValidation && !activeValidation.valid && secrets.length === 0 ? (
+          <Callout tone="danger" title={m.editor.problemsTitle}>
+            <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)' }}>
+              {activeValidation.errors.map((err, i) => (
+                <li key={i}>
+                  {err.line ? fmt(m.editor.errorLine, { line: err.line }) : ''}
+                  {err.message}
+                </li>
+              ))}
+            </ul>
+          </Callout>
+        ) : null}
+
+        {activeValidation?.valid ? (
+          <Callout tone="verified" title={m.editor.validReady} />
+        ) : null}
+
+        {activeValidation?.summary && activeValidation.summary.lint_warnings.length > 0 ? (
+          <Callout tone="warn" title={m.editor.warningsTitle}>
+            <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)' }}>
+              {activeValidation.summary.lint_warnings.map((w, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => jumpToLine(w.line)}
+                    aria-label={fmt(m.editor.jumpToLine, { line: w.line })}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: 'inherit',
+                      font: 'inherit',
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {fmt(m.editor.lintLine, { line: w.line, message: w.message })}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Callout>
+        ) : null}
+
+        {activeValidation?.summary ? (
+          <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)', color: 'var(--fh-text-2)' }}>
+            <li className="fh-mono">
+              {activeValidation.summary.mode === 'steps'
+                ? fmt(m.editor.stepsCount, { count: activeValidation.summary.steps_count })
+                : fmt(m.editor.linesCount, { count: body.split('\n').length })}
             </li>
-          ) : null}
-        </ul>
-      ) : null}
-      {activeValidation?.summary?.parameters && activeValidation.summary.parameters.length > 0 ? (
-        <div>
-          <p style={{ fontWeight: 500 }}>{m.editor.parametersTitle}</p>
-          <ul style={{ paddingLeft: 'var(--fh-space-4)' }}>
-            {activeValidation.summary.parameters.map((p) => (
-              <li key={p.name}>
-                <code>{p.name}</code> <Chip label={p.type} />
-                {p.required ? m.editor.paramRequired : ''}
-                {p.choices ? fmt(m.editor.paramOneOf, { choices: p.choices.join(', ') }) : ''}
-                {p.default !== undefined ? fmt(m.editor.paramDefault, { value: p.default }) : ''}
-                {p.type === 'secret' ? m.editor.paramSecretNote : ''}
-                {p.description ? fmt(m.editor.paramDescription, { description: p.description }) : ''}
+            <li className="fh-mono">
+              {fmt(m.editor.sizeLine, { size: bodyBytes.toLocaleString(), max: MAX_BODY_BYTES.toLocaleString() })}
+              {overSize ? m.editor.tooLargeSuffix : ''}
+            </li>
+            {activeValidation.summary.uses_sudo ? <li>{m.editor.usesSudo}</li> : null}
+            {activeValidation.summary.variables.length > 0 ? (
+              <li style={{ display: 'flex', gap: 'var(--fh-space-1)', flexWrap: 'wrap', alignItems: 'center' }}>
+                <span>{m.editor.variablesLabel}</span>
+                {activeValidation.summary.variables.map((v) => (
+                  <Chip key={v} label={v} />
+                ))}
               </li>
-            ))}
+            ) : null}
           </ul>
-          <p>
-            {m.editor.typesNoteBefore} <code>variables:</code> {m.editor.typesNoteMiddle}{' '}<code>type:</code> {m.editor.typesNoteAfter}
-          </p>
+        ) : null}
+
+        {activeValidation?.summary?.parameters && activeValidation.summary.parameters.length > 0 ? (
+          <div>
+            <p style={{ fontWeight: 600, margin: '0 0 var(--fh-space-1)' }}>{m.editor.parametersTitle}</p>
+            <ul style={{ margin: 0, paddingInlineStart: 'var(--fh-space-4)', color: 'var(--fh-text-2)' }}>
+              {activeValidation.summary.parameters.map((p) => (
+                <li key={p.name}>
+                  <code>{p.name}</code> <Chip label={p.type} />
+                  {p.required ? m.editor.paramRequired : ''}
+                  {p.choices ? fmt(m.editor.paramOneOf, { choices: p.choices.join(', ') }) : ''}
+                  {p.default !== undefined ? fmt(m.editor.paramDefault, { value: p.default }) : ''}
+                  {p.type === 'secret' ? m.editor.paramSecretNote : ''}
+                  {p.description ? fmt(m.editor.paramDescription, { description: p.description }) : ''}
+                </li>
+              ))}
+            </ul>
+            <p style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)', marginBottom: 0 }}>
+              {m.editor.typesNoteBefore} <code>variables:</code> {m.editor.typesNoteMiddle}{' '}<code>type:</code> {m.editor.typesNoteAfter}
+            </p>
+          </div>
+        ) : null}
+
+        {editing ? (
+          <TextField label={m.editor.versionMessageLabel} value={message} onChange={setMessage} maxLength={200} />
+        ) : null}
+
+        <div style={{ display: 'flex', gap: 'var(--fh-space-2)', flexWrap: 'wrap' }}>
+          <Button
+            variant="filled"
+            icon={justSaved ? 'check' : undefined}
+            onClick={save}
+            disabled={justSaved || saveBlocked || create.isPending || update.isPending || patch.isPending}
+          >
+            {justSaved ? m.editor.savedButton : editing ? m.editor.saveNewVersion : m.editor.saveSnippet}
+          </Button>
+          <Button variant="text" onClick={() => navigate(-1)}>
+            {m.editor.cancel}
+          </Button>
         </div>
-      ) : null}
-      {activeValidation?.summary && activeValidation.summary.lint_warnings.length > 0 ? (
-        <div>
-          <p style={{ fontWeight: 500 }}>{m.editor.warningsTitle}</p>
-          <ul>
-            {activeValidation.summary.lint_warnings.map((w, i) => (
-              <li key={i}>
-                <Icon name="warning" /> {fmt(m.editor.lintLine, { line: w.line, message: w.message })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <p style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-        {m.editor.tabHint}
-      </p>
+
+        <p style={{ margin: 0, color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)' }}>
+          {m.editor.tabHint}
+        </p>
+      </div>
     </Card>
   );
 
-  const form = (
-    <div style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
-      <TextField
-        label={m.editor.nameLabel}
-        value={name}
-        onChange={setName}
-        readOnly={editing}
-        errorText={
-          nameIssue ??
-          (!editing && availability.data === 'taken' ? m.editor.nameTaken : undefined)
-        }
-        supportingText={
-          editing
-            ? m.editor.nameLockedHint
-            : !editing && availability.data === 'free'
-              ? m.editor.nameAvailable
-              : m.editor.nameHint
-        }
-      />
-      <TextField label={m.editor.descriptionLabel} value={description} onChange={setDescription} maxLength={280} supportingText={m.editor.descriptionHint} />
-      <div>
-        <p style={{ fontWeight: 500, margin: '0 0 var(--fh-space-2)' }}>{m.editor.visibility}</p>
-        <SegmentedControl
-          ariaLabel={m.editor.visibilityAria}
-          options={VISIBILITY_HELP.map((v) => ({ id: v.id, label: v.label }))}
-          value={visibility}
-          onChange={setVisibility}
+  const metaHeader = (
+    <div className="fh-editor-meta">
+      <div className="fh-editor-meta__row">
+        <TextField
+          label={m.editor.nameLabel}
+          value={name}
+          onChange={setName}
+          readOnly={editing}
+          errorText={
+            nameIssue ??
+            (!editing && availability.data === 'taken' ? m.editor.nameTaken : undefined)
+          }
+          supportingText={
+            editing
+              ? m.editor.nameLockedHint
+              : !editing && availability.data === 'free'
+                ? m.editor.nameAvailable
+                : m.editor.nameHint
+          }
         />
-        <p style={{ color: 'var(--md-sys-color-on-surface-variant)', margin: 'var(--fh-space-2) 0 0' }}>
-          {VISIBILITY_HELP.find((v) => v.id === visibility)?.help}
-        </p>
+        <TextField label={m.editor.descriptionLabel} value={description} onChange={setDescription} maxLength={280} supportingText={m.editor.descriptionHint} />
       </div>
-      <div>
-        <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-start' }}>
-          <div style={{ flex: 1 }}>
-            <TextField label={m.editor.addTagLabel} value={tagDraft} onChange={setTagDraft} supportingText={fmt(m.editor.tagsCount, { count: tags.length })} />
-          </div>
-          <Button variant="tonal" onClick={addTag}>
-            {m.editor.add}
-          </Button>
-        </div>
-        {tags.length > 0 ? (
-          <p style={{ display: 'flex', gap: 'var(--fh-space-1)', flexWrap: 'wrap' }}>
-            {tags.map((tag) => (
-              <span key={tag} style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
-                <Chip label={tag} />
-                <IconButton icon="close" label={fmt(m.editor.removeTag, { tag })} onClick={() => setTags(tags.filter((t) => t !== tag))} />
-              </span>
-            ))}
+
+      <div className="fh-editor-meta__row">
+        <div>
+          <SegmentedControl
+            ariaLabel={m.editor.visibilityAria}
+            options={VISIBILITY_HELP.map((v) => ({ id: v.id, label: v.label }))}
+            value={visibility}
+            onChange={setVisibility}
+          />
+          <p style={{ color: 'var(--fh-text-3)', fontSize: 'var(--md-sys-typescale-body-small-size)', margin: 'var(--fh-space-1) 0 0' }}>
+            {VISIBILITY_HELP.find((v) => v.id === visibility)?.help}
           </p>
-        ) : null}
-      </div>
-      <Tabs
-        ariaLabel={m.editor.bodyModeAria}
-        tabs={[
-          { id: 'script', label: m.editor.tabScript },
-          { id: 'steps', label: m.editor.tabSteps },
-        ]}
-        activeIndex={mode === 'script' ? 0 : 1}
-        onChange={(i) => setMode(i === 0 ? 'script' : 'steps')}
-      />
-      <div style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-        <Switch checked={wrap} onChange={setWrap} label={m.editor.softWrap} />
-        <Switch checked={showLines} onChange={setShowLines} label={m.editor.lineNumbers} />
-      </div>
-      <div style={{ display: 'flex', background: 'var(--fh-code-bg)', borderRadius: 'var(--md-sys-shape-corner-medium)', overflow: 'hidden' }}>
-        {showLines ? (
-          <div
-            ref={gutterRef}
-            aria-hidden="true"
-            style={{
-              padding: 'var(--fh-space-3) var(--fh-space-2)',
-              textAlign: 'right',
-              color: 'var(--md-sys-color-on-surface-variant)',
-              fontFamily: "'Roboto Mono', monospace",
-              fontSize: 'var(--md-sys-typescale-body-medium-size)',
-              lineHeight: 'var(--md-sys-typescale-body-medium-line-height)',
-              overflow: 'hidden',
-              userSelect: 'none',
-            }}
-          >
-            {body.split('\n').map((_, i) => (
-              <div key={i}>{i + 1}</div>
-            ))}
+        </div>
+        <div>
+          <div style={{ display: 'flex', gap: 'var(--fh-space-2)', alignItems: 'flex-start' }}>
+            <div style={{ flex: 1 }}>
+              <TextField label={m.editor.addTagLabel} value={tagDraft} onChange={setTagDraft} supportingText={fmt(m.editor.tagsCount, { count: tags.length })} />
+            </div>
+            <Button variant="tonal" onClick={addTag}>
+              {m.editor.add}
+            </Button>
           </div>
-        ) : null}
-        <textarea
-          aria-label={mode === 'script' ? m.editor.scriptBodyAria : m.editor.yamlBodyAria}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={onBodyKeyDown}
-          onScroll={(e) => {
-            if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-          }}
-          placeholder={mode === 'script' ? 'sudo apt-get update\nsudo apt-get install -y curl git' : 'name: my-snippet\nsteps:\n  - run: echo hello'}
-          rows={14}
-          wrap={wrap && !showLines ? 'soft' : 'off'}
-          style={{
-            flex: 1,
-            border: 'none',
-            background: 'none',
-            color: 'var(--md-sys-color-on-surface)',
-            fontFamily: "'Roboto Mono', monospace",
-            fontSize: 'var(--md-sys-typescale-body-medium-size)',
-            lineHeight: 'var(--md-sys-typescale-body-medium-line-height)',
-            padding: 'var(--fh-space-3)',
-            resize: 'vertical',
-            overflowX: showLines || !wrap ? 'auto' : 'hidden',
-            whiteSpace: wrap && !showLines ? 'pre-wrap' : 'pre',
-          }}
-        />
+          {tags.length > 0 ? (
+            <div className="fh-row-meta" style={{ marginTop: 'var(--fh-space-2)' }}>
+              {tags.map((tag) => (
+                <span key={tag} style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--fh-space-1)' }}>
+                  <Chip label={tag} />
+                  <IconButton icon="close" label={fmt(m.editor.removeTag, { tag })} onClick={() => setTags(tags.filter((t) => t !== tag))} />
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
-      {editing ? (
-        <TextField label={m.editor.versionMessageLabel} value={message} onChange={setMessage} maxLength={200} />
-      ) : null}
-      <p style={{ display: 'flex', gap: 'var(--fh-space-2)', margin: 0 }}>
-        <Button
-          variant="filled"
-          icon={justSaved ? 'check' : undefined}
-          onClick={save}
-          disabled={justSaved || saveBlocked || create.isPending || update.isPending || patch.isPending}
-        >
-          {justSaved ? m.editor.savedButton : editing ? m.editor.saveNewVersion : m.editor.saveSnippet}
-        </Button>
-        <Button variant="text" onClick={() => navigate(-1)}>
-          {m.editor.cancel}
-        </Button>
-      </p>
     </div>
+  );
+
+  const codePane = (
+    <Card variant="outlined">
+      <div style={{ display: 'grid', gap: 'var(--fh-space-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--fh-space-2)' }}>
+          <Tabs
+            ariaLabel={m.editor.bodyModeAria}
+            tabs={[
+              { id: 'script', label: m.editor.tabScript },
+              { id: 'steps', label: m.editor.tabSteps },
+            ]}
+            activeIndex={mode === 'script' ? 0 : 1}
+            onChange={(i) => setMode(i === 0 ? 'script' : 'steps')}
+          />
+          <div style={{ display: 'flex', gap: 'var(--fh-space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Switch checked={wrap} onChange={setWrap} label={m.editor.softWrap} />
+            <Switch checked={showLines} onChange={setShowLines} label={m.editor.lineNumbers} />
+          </div>
+        </div>
+        <div className="fh-editor-code-surface" style={{ display: 'flex', padding: 0, overflow: 'hidden' }}>
+          {showLines ? (
+            <div
+              ref={gutterRef}
+              aria-hidden="true"
+              className="fh-editor-textarea"
+              style={{
+                padding: 'var(--fh-space-3) var(--fh-space-2)',
+                textAlign: 'end',
+                color: 'var(--fh-text-3)',
+                borderInlineEnd: '1px solid var(--fh-line-subtle)',
+                overflow: 'hidden',
+                userSelect: 'none',
+                minWidth: '3ch',
+              }}
+            >
+              {body.split('\n').map((_, i) => (
+                <div key={i}>{i + 1}</div>
+              ))}
+            </div>
+          ) : null}
+          <textarea
+            ref={bodyRef}
+            className="fh-editor-textarea"
+            aria-label={mode === 'script' ? m.editor.scriptBodyAria : m.editor.yamlBodyAria}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            onKeyDown={onBodyKeyDown}
+            onScroll={(e) => {
+              if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
+            }}
+            placeholder={mode === 'script' ? 'sudo apt-get update\nsudo apt-get install -y curl git' : 'name: my-snippet\nsteps:\n  - run: echo hello'}
+            rows={16}
+            wrap={wrap && !showLines ? 'soft' : 'off'}
+            style={{
+              flex: 1,
+              border: 'none',
+              background: 'none',
+              color: 'var(--fh-text)',
+              padding: 'var(--fh-space-3)',
+              resize: 'vertical',
+              overflowX: showLines || !wrap ? 'auto' : 'hidden',
+              whiteSpace: wrap && !showLines ? 'pre-wrap' : 'pre',
+            }}
+          />
+        </div>
+      </div>
+    </Card>
   );
 
   return (
@@ -640,17 +697,13 @@ function EditorForm({ initial, existing }: { initial: InitialValues; existing?: 
         title={editing ? fmt(m.editor.editTitle, { name: initial.name }) : m.editor.newTitle}
         subtitle={editing ? m.editor.editSubtitle : m.editor.newSubtitle}
       />
-      {widthClass === 'expanded' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 'var(--fh-space-4)', alignItems: 'start' }}>
-          <div>{form}</div>
-          <div style={{ position: 'sticky', top: 'var(--fh-space-4)' }}>{panel}</div>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: 'var(--fh-space-4)' }}>
-          {form}
+      {metaHeader}
+      <div className="fh-editor-split">
+        <div>{codePane}</div>
+        <aside className="fh-editor-inspector" aria-label={m.editor.inspectorSummary}>
           {panel}
-        </div>
-      )}
+        </aside>
+      </div>
 
       <ConfirmDialog
         open={blocker.state === 'blocked'}
