@@ -1,3 +1,5 @@
+<h1 align="center">FORGEHUB</h1>
+
 <p align="center">
   <img src="docs/hero.png" alt="ForgeHub: save a command once, run it anywhere" width="100%" />
 </p>
@@ -112,6 +114,10 @@ fg pull <name>          # download from the server
 fg run <owner>/<name>   # run a shared snippet
 fg backup               # back up ~/.forgehub
 ```
+
+<p align="center">
+  <img src="docs/screenshots/collage-cli.jpg" alt="ForgeHub CLI workflow screenshots" width="100%" />
+</p>
 
 Full list: [CLI Reference](docs/cli-reference.md).
 
