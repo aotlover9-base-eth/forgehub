@@ -171,7 +171,7 @@ export default function CollectionPage() {
                       {index + 1}
                     </span>
                     <div className="fh-timeline__row">
-                      <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="fh-row-main" style={{ flexBasis: 180 }}>
                         <Link to={`/${item.owner}/${item.name}`} className="fh-mono">
                           {item.owner}/{item.name}
                         </Link>
@@ -192,18 +192,24 @@ export default function CollectionPage() {
                       />
                       {isOwner ? (
                         <>
-                          <IconButton
-                            icon="arrow_upward"
-                            label={fmt(m.collection.moveUp, { name: item.name })}
+                          <button
+                            type="button"
+                            className="fh-order-btn"
+                            aria-label={fmt(m.collection.moveUp, { name: item.name })}
                             onClick={() => move(index, -1)}
                             disabled={index === 0 || reorder.isPending}
-                          />
-                          <IconButton
-                            icon="arrow_downward"
-                            label={fmt(m.collection.moveDown, { name: item.name })}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="fh-order-btn"
+                            aria-label={fmt(m.collection.moveDown, { name: item.name })}
                             onClick={() => move(index, 1)}
                             disabled={index === data.items.length - 1 || reorder.isPending}
-                          />
+                          >
+                            ↓
+                          </button>
                           <IconButton
                             icon="close"
                             label={fmt(m.collection.removeLabel, { name: item.name })}

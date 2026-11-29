@@ -205,12 +205,12 @@ function Shell() {
           <button
             type="button"
             className="fh-topbar__search"
-            aria-label={m.nav.searchPublicSnippets}
+            title={m.nav.searchPublicSnippets}
             onClick={() => navigate('/explore')}
           >
             <Icon name="search" />
-            <span className="fh-topbar__search-label">{m.design.searchPlaceholderTop}</span>
-            <kbd className="fh-topbar__kbd">{m.design.searchShortcutHint}</kbd>
+            <span className="fh-topbar__search-label">{m.nav.searchPublicSnippets}</span>
+            <kbd className="fh-topbar__kbd" aria-hidden="true">{m.design.searchShortcutHint}</kbd>
           </button>
           {me.data ? (
             <Menu
@@ -297,8 +297,8 @@ function Shell() {
 }
 
 const router = createBrowserRouter([
-  // The landing page is a standalone Observe scene with its
-  // own glass nav - it does not render inside the app shell.
+  // The landing page is a standalone Obsidian scene with its
+  // own hairline nav - it does not render inside the app shell.
   { path: '/', element: <LandingPage /> },
   {
     element: <Shell />,

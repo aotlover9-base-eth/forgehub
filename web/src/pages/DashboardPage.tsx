@@ -405,7 +405,7 @@ export default function DashboardPage() {
                         onChange={() => openSnippet(snippet)}
                       />
                     ) : null}
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="fh-row-main">
                       <ListItem
                         headline={snippet.name}
                         supportingText={fmt(m.library.listLine, { description: snippet.description || m.library.noDescription, version: snippet.version, when: relativeTime(snippet.updated_at) })}
@@ -457,7 +457,7 @@ export default function DashboardPage() {
                         ...(myCollections.data?.collections ?? []).map((c) => ({
                           id: `collection:${c.name}`,
                           label: fmt(m.library.menuAddTo, { name: c.name }),
-                          icon: 'playlist_add',
+                          icon: 'library_books',
                         })),
                         { id: 'delete', label: m.library.menuDelete, icon: 'delete' },
                       ]}

@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as design from './index';
@@ -96,5 +97,40 @@ describe('Obsidian Precision theme contract', () => {
       expect(contrast(obsidianPalette.outline, bg), `outline on ${bg}`).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(obsidianPalette.canvas, obsidianPalette.text)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('uses only icons bundled in material-symbols.woff2 subset across TSX files', () => {
+    const allowed = new Set([
+      'access_time', 'account_circle', 'add', 'app_registration', 'arrow_back', 'bookmark',
+      'call_split', 'check', 'chevron_right', 'clear', 'close', 'code', 'content_copy',
+      'contrast', 'create', 'dark_mode', 'delete', 'devices', 'download', 'edit', 'error',
+      'expand_more', 'explore', 'file_download', 'file_upload', 'filter_list', 'grade',
+      'help', 'history', 'home', 'https', 'info', 'key', 'library_books', 'light_mode',
+      'link', 'local_offer', 'lock', 'login', 'logout', 'menu', 'more_vert', 'person',
+      'phonelink', 'play_arrow', 'public', 'refresh', 'report', 'restore', 'save_alt',
+      'schedule', 'search', 'sell', 'send', 'settings', 'share', 'shield', 'sort', 'star',
+      'tag', 'terminal', 'update', 'upload', 'verified', 'visibility', 'visibility_off',
+      'warning', 'watch_later',
+    ]);
+    const srcRoot = join(process.cwd(), 'src');
+    const bad: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          walk(full);
+        } else if (entry.endsWith('.tsx') && !entry.endsWith('.test.tsx')) {
+          const text = readFileSync(full, 'utf8');
+          for (const re of [/<Icon\s+name="([a-z_]+)"/g, /\bicon="([a-z_]+)"/g, /\bbuttonIcon="([a-z_]+)"/g, /\bicon:\s*'([a-z_]+)'/g]) {
+            let match: RegExpExecArray | null;
+            while ((match = re.exec(text)) !== null) {
+              if (!allowed.has(match[1])) bad.push(`${full}: ${match[1]}`);
+            }
+          }
+        }
+      }
+    };
+    walk(srcRoot);
+    expect(bad).toEqual([]);
   });
 });

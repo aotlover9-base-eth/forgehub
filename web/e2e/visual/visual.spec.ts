@@ -1,9 +1,9 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 
 /**
- * Visual regression (Peak A8, restored-design update
- * 2026-11-23): 12 key screens x 3 width classes in the one
- * theme the product ships (the dark Observe design - there
+ * Visual regression (Peak A8, Obsidian Precision update):
+ * 12 key screens x 3 width classes in the one
+ * theme the product ships (the dark Obsidian Precision design - there
  * is no theme switch, so the old light set is gone) against
  * goldens in __screenshots__.
  * Gated behind VISUAL_TESTS=1 (scripts/visual-web.sh sets

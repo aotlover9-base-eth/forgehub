@@ -172,6 +172,33 @@ body:has(.fh-app) {
   align-items: center;
 }
 
+@media (max-width: 1023px) {
+  .fh-landing-hero {
+    grid-template-columns: 1fr;
+    text-align: center;
+    padding-top: var(--fh-space-5);
+  }
+  .fh-landing-hero-copy {
+    align-items: center;
+  }
+}
+
+@media (max-width: 479px) {
+  .fh-landing-nav {
+    padding: 10px var(--fh-space-3);
+    gap: var(--fh-space-2);
+  }
+  .fh-landing-actions {
+    gap: var(--fh-space-1);
+  }
+  .fh-landing-cta-text {
+    padding: 6px 8px;
+  }
+  .fh-landing-cta-solid {
+    padding: 6px 12px;
+  }
+}
+
 .fh-landing-hero-copy {
   display: flex;
   flex-direction: column;

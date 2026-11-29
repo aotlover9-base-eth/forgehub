@@ -44,6 +44,19 @@ Branch: `ui/obsidian-precision` (created from `main`)
 - [x] **Phase 0:** Baseline checks, screenshot backup, Observe audit, contrast math
 - [x] **Phase 1:** `motion` dependency (`npm install motion`), Obsidian token generator (`generate-tokens.mjs`), `.fh-app` scope (`theme.css` replacing `observe.css`), remove app smoke/blur, `theme.test.ts` — **PASSED** (15 files, 84 tests, CSS `36.42 kB` / `6.05 kB` gz, JS `203.38 kB` gz)
 - [x] **Phase 2:** `AppShell` (`232px` rail + `layoutId="fh-nav-active"`, `56px` topbar search + `Ctrl+K`, compact-only FAB), restyled primitives + `CommandBar` / `TrustBadge` / `Callout`, `<MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict>`, jsdom shims, `DesignPage`, `design.md` — **PASSED** (15 files, 88 tests; `index` JS `234.83 kB` gz, CSS `40.70 kB` / `6.56 kB` gz; async-split / unused landing CSS trim planned in Phase 3/5)
-- [ ] **Phase 3:** Page-by-page layout reform (1..7) + unit test updates
-- [ ] **Phase 4:** Server SSR `PAGE_CSS` reform (`crates/forge-server/src/pages.rs`) + `forge-server` tests
-- [ ] **Phase 5:** Full E2E (`e2e-web.sh`), visual goldens (`visual-web.sh --update` + eye review + verify run), zero-CDN check, new screenshots & collages, doc sync
+- [x] **Phase 3:** Page-by-page layout reform (1..7) + unit test updates — **PASSED** (15 files, 89 tests passed; commits `90207b2` Home+Library, `f142d35` Editor, `d1b7d16` Snippet, `76c6752` Collections, `d9ea6d1` Explore+Profile+Settings, `8c89a32` Auth+Device+NotFound+ErrorBoundary, `d8e4b62` Landing+CSS optimization)
+- [x] **Phase 4:** Server SSR `PAGE_CSS` reform (`crates/forge-server/src/pages.rs`) + `forge-server` unit test (`page_css_uses_obsidian_without_observe_glass`) + workspace test suite — **PASSED** (commit `d14fed3`, `cargo fmt --check`, `cargo clippy -p forge-server -- -D warnings`, `cargo test --workspace` clean)
+- [x] **Phase 5:** Full E2E (`scripts/e2e-web.sh` 3 passed / 1 skipped visual, zero axe violations across all signed-in & signed-out routes at 360/768/1280px), visual goldens (`scripts/visual-web.sh --update` -> eye review + 360px mobile Landing & Library row-wrap fixes -> `scripts/visual-web.sh` pass without `--update`), zero-CDN check (`rg "https?://" web/dist`), updated `docs/screenshots/*.jpg` & collages, doc sync (`web/e2e/{a11y.spec.ts,visual/visual.spec.ts,visual/README.md}`) — **PASSED**
+
+## Final Metrics & Bundle Notes
+- **Tests (Unit + Integration + E2E):** Final post-edit pass: `vitest` (`15 files, 90 tests passed`), `cargo test --workspace`, `e2e-web.sh`, `visual-web.sh`.
+- **Bundle Size (`npm run build`):**
+  - Baseline (Phase 0): `index` JS `793.67 kB` (`203.43 kB` gz), lazy chunks `21.83 kB` gz -> total `225.26 kB` gz JS; CSS `39.14 kB` (`6.44 kB` gz).
+  - Obsidian Precision (Phase 5): `index` JS `857.63 kB` (`228.81 kB` gz, delta **`+25.38 KB` gz**, within `<= +30 KB` cap); lazy chunks `34.23 kB` gz (`DashboardPage`, `LoginPage`, `SignupPage`, `ForgotPasswordPage`, `ResetPasswordPage`, `NotFoundPage` code-split from `index`); CSS `39.71 kB` (`6.89 kB` gz; `tokens.css`+`theme.css` reduced from `tokens.css`+`observe.css` while adding Obsidian layout/landing/component rules).
+- **Bundle Tradeoff Note:** `motion@14.14.0` (`domAnimation` + `MotionConfig`) adds ~29 KB gz runtime across the app; initial-paint `index` JS stays at `+25.38 KB` gz (`<= +30 KB`), while summed JS across all lazy chunks reaches `263.04 kB` gz (`+37.78 KB` gz across all routes combined).
+- **Decisions Taken Beyond Defaults:**
+  - Removed unused `--md-sys-color-*-fixed*` / duplicate light+dark color scheme blocks from `tokens.css` (single dark theme D4) and removed unused `@material/web/icon/icon.js` from `md.ts`.
+  - Replaced non-subset icons `playlist_add` -> `library_books` and `link_off` -> `close` in `CollectionPage.tsx`.
+  - Made `LandingPage`'s `TerminalDemoCard` use CSS/React state + `IntersectionObserver` so standalone `<LandingPage />` tests without `LazyMotion` work seamlessly and respect `reducedMotion`.
+  - Replaced topbar `aria-label` mismatch at `1280px` using `.fh-topbar__search-label` visible text + `aria-hidden="true"` on `<kbd>` and clip-path sr-only at `<600px`.
+  - Updated `.fh-owner-link` to `--fh-sky` underlined to satisfy WCAG 2.2 `link-in-text-block`.

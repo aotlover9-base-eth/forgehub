@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
 /**
- * Accessibility sweep (Peak A7, restored-design update
- * 2026-11-23): axe-core over every route, in the one theme
- * the product ships (the dark Observe design - there is no
+ * Accessibility sweep (Peak A7, Obsidian Precision update):
+ * axe-core over every route, in the one theme
+ * the product ships (the dark Obsidian Precision design - there is no
  * theme switch), at the three M3 width classes (360 / 768 /
  * 1280). Any violation fails with the route and width in the
  * message. Runs in the same harness as app.spec.ts

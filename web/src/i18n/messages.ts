@@ -754,7 +754,7 @@ export const en = {
   },
   design: {
     search: 'Search',
-    searchPlaceholderTop: 'Search snippets…',
+    searchPlaceholderTop: 'Search public snippets',
     searchShortcutHint: 'Ctrl K',
     clearSearch: 'Clear search',
     copyCode: 'Copy code',

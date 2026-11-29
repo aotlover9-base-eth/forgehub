@@ -317,7 +317,7 @@ export default function LandingPage() {
         <TerminalDemoCard reducedMotion={reducedMotion} />
       </main>
       <nav className="fh-landing-trust" aria-label={m.landing.socialAria}>
-        <Link className="fh-landing-trust__card" to="/explore" aria-label={m.landing.explorePublicAria}>
+        <Link className="fh-landing-trust__card" to="/explore">
           <div className="fh-landing-trust__head">
             <CompassIcon />
             <span>{m.landing.trustFullTitle}</span>
@@ -329,7 +329,6 @@ export default function LandingPage() {
           href={REPO}
           target="_blank"
           rel="noreferrer"
-          aria-label={m.landing.sourceAria}
         >
           <div className="fh-landing-trust__head">
             <TerminalIcon />
@@ -342,7 +341,6 @@ export default function LandingPage() {
           href={GUIDE}
           target="_blank"
           rel="noreferrer"
-          aria-label={m.landing.guideAria}
         >
           <div className="fh-landing-trust__head">
             <BookIcon />

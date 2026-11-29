@@ -130,7 +130,14 @@
 .fh-shell--medium .fh-topbar__search {
   min-width: auto;
 }
-.fh-shell--compact .fh-topbar__search-label,
+.fh-shell--compact .fh-topbar__search-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .fh-shell--compact .fh-topbar__kbd,
 .fh-shell--medium .fh-topbar__kbd {
   display: none;
@@ -938,6 +945,18 @@
   padding-block: var(--fh-row-pad-block);
   border-bottom: 1px solid var(--fh-line-subtle);
 }
+.fh-row-main {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 599px) {
+  .fh-row-wrap {
+    flex-wrap: wrap;
+  }
+  .fh-row-main {
+    flex: 1 1 100%;
+  }
+}
 .fh-row-wrap:last-child {
   border-bottom: none;
 }
@@ -991,19 +1010,12 @@
 }
 @media (max-width: 1023px) {
   .fh-editor-split,
-  .fh-collection-grid,
-  .fh-landing-hero {
+  .fh-collection-grid {
     grid-template-columns: 1fr;
   }
   .fh-editor-inspector {
     position: static;
     max-height: none;
-  }
-  .fh-landing-hero {
-    text-align: center;
-  }
-  .fh-landing-hero-copy {
-    align-items: center;
   }
 }
 .fh-editor-split {
@@ -1075,8 +1087,29 @@
 .fh-timeline__row {
   display: flex;
   align-items: center;
-  gap: var(--fh-space-3);
+  gap: var(--fh-space-2);
   flex-wrap: wrap;
+}
+.fh-order-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--fh-line);
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--fh-surface-raised);
+  color: var(--fh-text);
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.fh-order-btn:hover:not(:disabled) {
+  border-color: var(--fh-line-strong);
+}
+.fh-order-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .fh-timeline__preview {
   border-top: 1px solid var(--fh-line);
@@ -1122,13 +1155,13 @@
   font-weight: var(--md-sys-typescale-title-medium-weight);
 }
 .fh-owner-link {
-  color: var(--fh-text-2);
-  text-decoration: none;
+  color: var(--fh-sky);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .fh-owner-link:hover,
 .fh-owner-link:focus-visible {
   color: var(--fh-text);
-  text-decoration: underline;
 }
 .fh-snippet-runrow {
   display: flex;

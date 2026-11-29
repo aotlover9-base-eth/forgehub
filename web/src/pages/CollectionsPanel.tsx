@@ -64,7 +64,7 @@ export default function CollectionsPanel() {
                 className="fh-row-wrap"
                 style={{ display: 'flex', alignItems: 'center', gap: 'var(--fh-space-3)', padding: 'var(--fh-space-2) var(--fh-space-3)' }}
               >
-                <Link to={`/collections/${username}/${c.name}`} style={{ flex: 1, minWidth: 0 }}>
+                <Link to={`/collections/${username}/${c.name}`} className="fh-row-main">
                   {c.name}
                   {c.description ? ` - ${c.description}` : ''}
                 </Link>

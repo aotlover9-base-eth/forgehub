@@ -1,7 +1,7 @@
 # Visual regression suite (Peak A8)
 
-Screenshot goldens for 12 key screens x 2 themes (light, dark) x 3
-width classes (360, 768, 1280 px) = 72 images, stored in
+Screenshot goldens for 12 key screens x 1 theme (dark) x 3
+width classes (360, 768, 1280 px) = 36 images, stored in
 `__screenshots__/` next to this file.
 
 ## Run it
