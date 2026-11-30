@@ -10,14 +10,6 @@
 </p>
 
 <p align="center">
-  <b>Codeverse Hackathon Project</b> &middot; Team <b>"Tactic"</b><br />
-  Contributors:
-  <a href="https://github.com/aotlover9-base-eth">@aotlover9-base-eth</a> &middot;
-  <a href="https://github.com/naeva01">@naeva01</a> &middot;
-  <a href="https://github.com/birdie-pal">@birdie-pal</a>
-</p>
-
-<p align="center">
   <a href="#part-1-gui-web-dashboard">GUI</a> &middot;
   <a href="#part-2-cli-fg">CLI</a> &middot;
   <a href="#documentation">Docs</a>
